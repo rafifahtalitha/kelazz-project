@@ -17,6 +17,10 @@ export function wajibLogin(req, res, next) {
       algorithms: ['HS256'],
     });
 
+    if (payload.mode === 'demo' || payload.sub === 'demo-user-123') {
+      return res.status(401).json({ pesan: 'Sesi demo lama tidak lagi didukung. Silakan masuk dengan akun.' });
+    }
+
     req.user = payload; // Menyimpan data user (termasuk sub / ID) ke objek request
     next();
   } catch (e) {

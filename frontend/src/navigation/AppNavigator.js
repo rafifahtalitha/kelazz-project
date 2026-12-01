@@ -7,7 +7,16 @@ import { AuthContext } from '../context/AuthContext';
 import LoginScreen from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
 import MainTabNavigator from './MainTabNavigator';
-import ImporMateriScreen from '../screens/ImporMateriScreen'; // Impor screen baru
+import ImporMateriScreen from '../screens/ImporMateriScreen';
+import LoadingScreen from '../screens/LoadingScreen';
+import DetailCatatanScreen from '../screens/DetailCatatanScreen';
+import KuisMandiriScreen from '../screens/KuisMandiriScreen';
+import LiveQuizHostScreen from '../screens/LiveQuizHostScreen';
+import LiveQuizJoinScreen from '../screens/LiveQuizJoinScreen';
+import LiveQuizBattleScreen from '../screens/LiveQuizBattleScreen';
+import LiveQuizResultScreen from '../screens/LiveQuizResultScreen';
+import LeaderboardScreen from '../screens/LeaderboardScreen';
+import RoadmapStepDetailScreen from '../screens/RoadmapStepDetailScreen';
 import { colors } from '../theme/colors';
 
 const Stack = createNativeStackNavigator();
@@ -35,6 +44,15 @@ export default function AppNavigator() {
           <>
             <Stack.Screen name="MainApp" component={MainTabNavigator} />
             <Stack.Screen name="ImporMateri" component={ImporMateriScreen} />
+            <Stack.Screen name="Loading" component={LoadingScreen} />
+            <Stack.Screen name="DetailCatatan" component={DetailCatatanScreen} />
+            <Stack.Screen name="KuisMandiri" component={KuisMandiriScreen} />
+            <Stack.Screen name="LiveQuizHost" component={LiveQuizHostScreen} />
+            <Stack.Screen name="LiveQuizJoin" component={LiveQuizJoinScreen} />
+            <Stack.Screen name="LiveQuizBattle" component={LiveQuizBattleScreen} />
+            <Stack.Screen name="LiveQuizResult" component={LiveQuizResultScreen} />
+            <Stack.Screen name="Leaderboard" component={LeaderboardScreen} />
+            <Stack.Screen name="RoadmapStepDetail" component={RoadmapStepDetailScreen} />
           </>
         )}
       </Stack.Navigator>

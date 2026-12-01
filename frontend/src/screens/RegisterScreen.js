@@ -20,6 +20,7 @@ import { mascots } from '../theme/images';
 export default function RegisterScreen({ navigation }) {
   const [nama, setNama] = useState('');
   const [email, setEmail] = useState('');
+  const [bio, setBio] = useState('');
   const [password, setPassword] = useState('');
   const [agree, setAgree] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -43,7 +44,7 @@ export default function RegisterScreen({ navigation }) {
     }
 
     setIsSubmitting(true);
-    const regResult = await register(nama, email, password);
+    const regResult = await register(nama, email, password, bio);
 
     if (regResult.success) {
       const loginResult = await login(email, password);
@@ -63,7 +64,7 @@ export default function RegisterScreen({ navigation }) {
   return (
     <SafeAreaView style={styles.container}>
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        
+
         {/* Header Back & Title */}
         <View style={styles.headerRow}>
           <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
@@ -110,6 +111,20 @@ export default function RegisterScreen({ navigation }) {
               keyboardType="email-address"
               autoCapitalize="none"
             />
+          </View>
+
+          <View style={styles.inputContainer}>
+            <Text style={styles.label}>Program Studi / Semester</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Contoh: Teknik Informatika • Semester 3"
+              placeholderTextColor={colors.textSecondary}
+              value={bio}
+              onChangeText={setBio}
+            />
+            <Text style={styles.hintText}>
+              Akan ditampilkan di profil kamu. Bisa diubah nanti.
+            </Text>
           </View>
 
           <View style={styles.inputContainer}>

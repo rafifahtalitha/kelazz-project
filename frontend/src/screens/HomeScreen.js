@@ -1,4 +1,4 @@
-import React, { useContext } from 'react';
+import React, { useContext, useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -10,16 +10,76 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AuthContext } from '../context/AuthContext';
+import { MateriContext } from '../context/MateriContext';
+import ModalDetailAkurasi from '../components/ModalDetailAkurasi';
+import apiClient from '../api/client';
 import { colors } from '../theme/colors';
 import { mascots } from '../theme/images';
 
 export default function HomeScreen({ navigation }) {
-    const { userData, logout } = useContext(AuthContext);
+    const { userData, logout, levelInfo, accuracyStats, quizHistory, todayStudySeconds, activeDaysMap } = useContext(AuthContext);
+    const { getAllCatatan } = useContext(MateriContext);
+    const [modalAkurasiVisible, setModalAkurasiVisible] = useState(false);
+    const [leaderboardUsers, setLeaderboardUsers] = useState([]);
+
+    // Kalkulasi Waktu Belajar Real-Time Hari Ini (Target 20 Menit)
+    const TARGET_MINUTES = 20;
+    const currentStudyMinutes = Math.floor((todayStudySeconds || 0) / 60);
+    const remainingMinutes = Math.max(0, TARGET_MINUTES - currentStudyMinutes);
+
+    // Hitung status aktif mingguan (Senin - Minggu)
+    const hariLabels = ['S', 'S', 'R', 'K', 'J', 'S', 'M']; // Senin, Selasa, Rabu, Kamis, Jumat, Sabtu, Minggu
+    const todayObj = new Date();
+    const dayOfWeek = todayObj.getDay(); // 0: Minggu, 1: Senin, ..., 6: Sabtu
+    // Konversi ke indeks 0 = Senin, ..., 6 = Minggu
+    const todayIndex = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+
+    // Hitung tanggal untuk masing-masing hari di minggu ini
+    const weekDaysStatus = hariLabels.map((label, idx) => {
+      const diff = idx - todayIndex;
+      const targetDate = new Date(todayObj);
+      targetDate.setDate(todayObj.getDate() + diff);
+      const y = targetDate.getFullYear();
+      const m = String(targetDate.getMonth() + 1).padStart(2, '0');
+      const d = String(targetDate.getDate()).padStart(2, '0');
+      const dateStr = `${y}-${m}-${d}`;
+
+      const isToday = idx === todayIndex;
+      // Aktif jika ada di activeDaysMap atau hari ini sudah belajar minimal 1 menit
+      const hasActivity = Boolean(activeDaysMap && activeDaysMap[dateStr]);
+      const isActive = hasActivity || (isToday && currentStudyMinutes >= 1);
+
+      return {
+        label,
+        isToday,
+        isActive,
+        isPast: idx < todayIndex,
+      };
+    });
 
     const namaUser = userData?.nama_pengguna 
       ? userData.nama_pengguna.split(' ')[0] 
-      : 'User';
-    const initial = namaUser.charAt(0).toUpperCase();
+      : 'Mahasiswa';
+    const avatarUser = userData?.avatar || '👨‍🎓';
+
+    const allCatatan = getAllCatatan ? getAllCatatan() : [];
+    const latestCatatan = allCatatan.length > 0 ? allCatatan[0] : null;
+
+    useEffect(() => {
+      let isMounted = true;
+      const fetchLeaderboard = async () => {
+        try {
+          const res = await apiClient.get('/api/kuis/leaderboard?periode=harian');
+          if (isMounted && Array.isArray(res.data) && res.data.length > 0) {
+            setLeaderboardUsers(res.data.slice(0, 5));
+          }
+        } catch (e) {
+          // offline / demo fallback
+        }
+      };
+      fetchLeaderboard();
+      return () => { isMounted = false; };
+    }, [userData?.total_xp]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -38,23 +98,41 @@ export default function HomeScreen({ navigation }) {
 
         {/* User Level & Badges Info */}
         <View style={styles.userInfoCard}>
-          <View style={styles.avatarCircle}>
-            <Text style={styles.avatarText}>{initial}</Text>
-          </View>
-          <View style={styles.userTextGroup}>
-            <Text style={styles.userName}>{namaUser}</Text>
-            <Text style={styles.userLevel}>Level 5 · Penjelajah ilmu</Text>
-          </View>
+          <TouchableOpacity
+            style={{ flexDirection: 'row', alignItems: 'center', flex: 1, gap: 10 }}
+            onPress={() => navigation.navigate('MainApp', { screen: 'Profil' })}
+            activeOpacity={0.8}
+          >
+            <View style={styles.avatarCircle}>
+              <Text style={styles.avatarText}>{avatarUser}</Text>
+            </View>
+            <View style={styles.userTextGroup}>
+              <Text style={styles.userName}>{namaUser}</Text>
+              <Text style={styles.userLevel}>
+                Level {levelInfo?.level || 1} · {levelInfo?.title || 'Pemula Penasaran'}
+              </Text>
+            </View>
+          </TouchableOpacity>
           
           <View style={styles.badgeStreak}>
-            <Text style={styles.badgeStreakText}>🔥 12</Text>
+            <Text style={styles.badgeStreakText}>🔥 {userData?.streak_harian || 0}</Text>
           </View>
           <View style={styles.badgeXP}>
-            <Text style={styles.badgeXPText}>⭐ 750</Text>
+            <Text style={styles.badgeXPText}>⭐ {userData?.total_xp || 0}</Text>
           </View>
+
+          {/* Badge Akurasi Interaktif */}
+          <TouchableOpacity
+            style={styles.badgeAkurasi}
+            onPress={() => setModalAkurasiVisible(true)}
+          >
+            <Text style={styles.badgeAkurasiText}>
+              🎯 {accuracyStats?.overallAccuracy || 0}%
+            </Text>
+          </TouchableOpacity>
         </View>
 
-        {/* Hero Banner Lanjutkan Belajar */}
+        {/* Hero Banner */}
         <View style={styles.heroCard}>
           <View style={styles.heroContent}>
             <View style={styles.heroTextContainer}>
@@ -65,10 +143,6 @@ export default function HomeScreen({ navigation }) {
             </View>
             <Image source={mascots.mengajak} style={styles.heroMascot} resizeMode="contain" />
           </View>
-
-          <TouchableOpacity style={styles.primaryBtn} onPress={() => {}}>
-            <Text style={styles.primaryBtnText}>Lanjutkan Belajar</Text>
-          </TouchableOpacity>
         </View>
 
         {/* Button Impor Materi Baru */}
@@ -80,91 +154,123 @@ export default function HomeScreen({ navigation }) {
         <View style={styles.sectionCard}>
           <View style={styles.targetRow}>
             <View style={styles.targetCircle}>
-              <Text style={styles.targetMinutes}>15</Text>
-              <Text style={styles.targetSubText}>/20 min</Text>
+              <Text style={styles.targetMinutes}>{currentStudyMinutes}</Text>
+              <Text style={styles.targetSubText}>/{TARGET_MINUTES} min</Text>
             </View>
             <View style={styles.targetTextGroup}>
               <Text style={styles.targetTitle}>Target harianmu</Text>
               <Text style={styles.targetSubtitle}>
-                5 menit lagi untuk menjaga streak. Kamu pasti bisa!
+                {remainingMinutes === 0
+                  ? '🎉 Hebat! Target belajarmu hari ini tercapai!'
+                  : `${remainingMinutes} menit lagi untuk menjaga streak. Kamu pasti bisa!`}
               </Text>
             </View>
           </View>
 
-          {/* Hari Indikator (S S R K J S M) */}
+          {/* Hari Indikator (S S R K J S M) Real-time */}
           <View style={styles.daysRow}>
-            {['S', 'S', 'R', 'K', 'J', 'S', 'M'].map((day, idx) => {
-              const isActive = idx < 5;
-              const isToday = idx === 4;
-              return (
-                <View key={idx} style={styles.dayItem}>
-                  <View
+            {weekDaysStatus.map((item, idx) => (
+              <View key={idx} style={styles.dayItem}>
+                <View
+                  style={[
+                    styles.dayCircle,
+                    item.isActive && styles.dayCircleActive,
+                    item.isToday && styles.dayCircleToday,
+                  ]}
+                >
+                  <Text
                     style={[
-                      styles.dayCircle,
-                      isActive && styles.dayCircleActive,
-                      isToday && styles.dayCircleToday,
+                      styles.dayCircleText,
+                      item.isActive && styles.dayCircleTextActive,
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.dayCircleText,
-                        isActive && styles.dayCircleTextActive,
-                      ]}
-                    >
-                      {isActive ? '✓' : '–'}
-                    </Text>
-                  </View>
-                  <Text style={styles.dayLabel}>{day}</Text>
+                    {item.isActive ? '✓' : '–'}
+                  </Text>
                 </View>
-              );
-            })}
+                <Text style={styles.dayLabel}>{item.label}</Text>
+              </View>
+            ))}
           </View>
         </View>
 
         {/* Section Materi Terakhir */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Lanjutkan Belajar</Text>
-          <TouchableOpacity>
+          <Text style={styles.sectionTitle}></Text>
+          <TouchableOpacity onPress={() => navigation.navigate('MainApp', { screen: 'Materi' })}>
             <Text style={styles.linkText}>Lihat semua</Text>
           </TouchableOpacity>
         </View>
 
-        <View style={styles.materiCard}>
+        <TouchableOpacity
+          style={styles.materiCard}
+          onPress={() => {
+            if (latestCatatan) {
+              navigation.navigate('DetailCatatan', { materiData: latestCatatan });
+            } else {
+              navigation.navigate('DetailCatatan');
+            }
+          }}
+          activeOpacity={0.85}
+        >
           <View style={styles.materiTopRow}>
             <View style={styles.materiIconBox}>
               <Text style={{ fontSize: 18 }}>📱</Text>
             </View>
             <View style={styles.materiInfo}>
-              <Text style={styles.materiTitle}>State & Siklus Hidup Flutter</Text>
-              <Text style={styles.materiCourse}>Pemrograman Mobile</Text>
+              <Text style={styles.materiTitle}>
+                {latestCatatan ? latestCatatan.judul : 'Belum Ada Catatan Kuliah'}
+              </Text>
+              <Text style={styles.materiCourse}>
+                {latestCatatan ? latestCatatan.mataKuliah : 'Mulai dari nol dengan impor materi AI'}
+              </Text>
             </View>
           </View>
           
           <View style={styles.progressTextRow}>
             <Text style={styles.progressLabel}>Pemahaman materi</Text>
-            <Text style={styles.progressPercent}>60%</Text>
+            <Text style={styles.progressPercent}>{latestCatatan ? '80%' : '0%'}</Text>
           </View>
           <View style={styles.progressBarTrack}>
-            <View style={[styles.progressBarFill, { width: '60%' }]} />
+            <View style={[styles.progressBarFill, { width: latestCatatan ? '80%' : '0%' }]} />
           </View>
-        </View>
+        </TouchableOpacity>
 
         {/* Leaderboard Mini Section */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}>Papan juara mingguan</Text>
-          <Text style={styles.linkText}>Top 5</Text>
+          <Text style={styles.sectionTitle}>Papan Juara Real-Time</Text>
+          <TouchableOpacity onPress={() => navigation.navigate('Leaderboard')}>
+            <Text style={styles.linkText}>Lihat semua ›</Text>
+          </TouchableOpacity>
         </View>
 
-        <View style={styles.sectionCard}>
-          <Text style={styles.leaderboardSub}>Teman satu kampus · 12–18 Oktober</Text>
+        <TouchableOpacity
+          style={styles.sectionCard}
+          onPress={() => navigation.navigate('Leaderboard')}
+          activeOpacity={0.9}
+        >
+          <Text style={styles.leaderboardSub}>Peringkat Kampus Terkini · Real-Time (Ketuk untuk detail)</Text>
           
-          {[
-            { rank: 1, name: 'Nadia', xp: '1.280 XP', isUser: false },
-            { rank: 2, name: 'Bima', xp: '1.040 XP', isUser: false },
-            { rank: 3, name: 'Salsa', xp: '920 XP', isUser: false },
-            { rank: 4, name: `${namaUser.split(' ')[0]} (kamu)`, xp: '750 XP', isUser: true },
-            { rank: 5, name: 'Rafi', xp: '680 XP', isUser: false },
-          ].map((item) => (
+          {(leaderboardUsers.length > 0
+            ? leaderboardUsers.map((item, idx) => ({
+                rank: idx + 1,
+                name:
+                  item.ID_PENGGUNA === userData?.id_pengguna
+                    ? `${item.NAMA_PENGGUNA} (kamu)`
+                    : item.NAMA_PENGGUNA,
+                xp: `${item.XP_PERIODE || item.TOTAL_XP || 0} XP`,
+                isUser: item.ID_PENGGUNA === userData?.id_pengguna,
+                avatar: item.AVATAR || '👨‍🎓',
+              }))
+            : [
+                {
+                  rank: 1,
+                  name: `${namaUser} (kamu)`,
+                  xp: `${userData?.total_xp || 0} XP`,
+                  isUser: true,
+                  avatar: avatarUser,
+                },
+              ]
+          ).map((item) => (
             <View
               key={item.rank}
               style={[
@@ -176,15 +282,24 @@ export default function HomeScreen({ navigation }) {
                 {item.rank}
               </Text>
               <View style={styles.leaderAvatar}>
-                <Text style={styles.leaderAvatarText}>{item.name.charAt(0)}</Text>
+                <Text style={styles.leaderAvatarText}>{item.avatar || item.name.charAt(0)}</Text>
               </View>
               <Text style={styles.leaderName}>{item.name}</Text>
               <Text style={styles.leaderXP}>{item.xp}</Text>
             </View>
           ))}
-        </View>
+        </TouchableOpacity>
 
       </ScrollView>
+
+      {/* Modal Detail Akurasi Ketepatan Menjawab Soal */}
+      <ModalDetailAkurasi
+        visible={modalAkurasiVisible}
+        onClose={() => setModalAkurasiVisible(false)}
+        accuracyStats={accuracyStats}
+        quizHistory={quizHistory}
+        onLatihanKuis={() => navigation.navigate('MainApp', { screen: 'Kuis' })}
+      />
     </SafeAreaView>
   );
 }
@@ -279,11 +394,23 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
   },
+  badgeAkurasi: {
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 100,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+  },
+  badgeAkurasiText: {
+    color: '#15803D',
+    fontSize: 11,
+    fontWeight: '800',
+  },
   heroCard: {
     backgroundColor: colors.primaryLight,
     borderRadius: 24,
     padding: 18,
-    gap: 14,
   },
   heroContent: {
     flexDirection: 'row',
@@ -307,23 +434,6 @@ const styles = StyleSheet.create({
   heroMascot: {
     width: 110,
     height: 110,
-  },
-  primaryBtn: {
-    height: 48,
-    backgroundColor: colors.primary,
-    borderRadius: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: colors.primaryDark,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 1,
-    shadowRadius: 0,
-    elevation: 3,
-  },
-  primaryBtnText: {
-    color: 'white',
-    fontSize: 14,
-    fontWeight: '700',
   },
   secondaryBtn: {
     height: 48,

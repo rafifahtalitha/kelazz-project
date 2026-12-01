@@ -1,31 +1,12 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Text, View } from 'react-native';
+import { Text } from 'react-native';
 
 import HomeScreen from '../screens/HomeScreen';
 import MateriScreen from '../screens/MateriScreen';
+import KuisArenaScreen from '../screens/KuisArenaScreen';
+import ProfilScreen from '../screens/ProfilScreen';
 import { colors } from '../theme/colors';
-
-// Placeholder sementara untuk Screen Kuis & Profil
-function KuisPlaceholder() {
-  return (
-    <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-      <Text style={{ fontSize: 18, fontWeight: 'bold', color: colors.textPrimary }}>
-        🎯 Fitur Kuis Arena
-      </Text>
-    </View>
-  );
-}
-
-function ProfilPlaceholder() {
-  return (
-    <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-      <Text style={{ fontSize: 18, fontWeight: 'bold', color: colors.textPrimary }}>
-        👤 Profil Mahasiswa
-      </Text>
-    </View>
-  );
-}
 
 const Tab = createBottomTabNavigator();
 
@@ -70,7 +51,7 @@ export default function MainTabNavigator() {
       />
       <Tab.Screen
         name="Kuis"
-        component={KuisPlaceholder}
+        component={KuisArenaScreen}
         options={{
           tabBarIcon: ({ focused }) => (
             <Text style={{ fontSize: 20, opacity: focused ? 1 : 0.5 }}>🎯</Text>
@@ -79,7 +60,7 @@ export default function MainTabNavigator() {
       />
       <Tab.Screen
         name="Profil"
-        component={ProfilPlaceholder}
+        component={ProfilScreen}
         options={{
           tabBarIcon: ({ focused }) => (
             <Text style={{ fontSize: 20, opacity: focused ? 1 : 0.5 }}>👤</Text>
