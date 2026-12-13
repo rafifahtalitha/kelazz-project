@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -9,14 +9,17 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AuthContext } from '../context/AuthContext';
 import { colors } from '../theme/colors';
 import { mascots } from '../theme/images';
 import apiClient from '../api/client';
 
 export default function LiveQuizResultScreen({ route, navigation }) {
+  const { refreshProfile } = useContext(AuthContext);
   const { idRuang, roomCode: initialRoomCode } = route.params || {};
   const [roomCode, setRoomCode] = useState(initialRoomCode || '');
   const [sortedPlayers, setSortedPlayers] = useState([]);
+  const [myXpEarned, setMyXpEarned] = useState(0);
   const [resultError, setResultError] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const isFinishedRef = useRef(false);
@@ -35,6 +38,7 @@ export default function LiveQuizResultScreen({ route, navigation }) {
         setRoomCode(response.data.room_code || initialRoomCode || '');
         if (response.data.status === 'FINISHED') {
           isFinishedRef.current = true;
+          setMyXpEarned(Number(response.data.my_xp_earned) || 0);
           setSortedPlayers(
             (response.data.participants || [])
               .map((player) => ({
@@ -46,6 +50,9 @@ export default function LiveQuizResultScreen({ route, navigation }) {
               .sort((a, b) => b.score - a.score)
           );
           setResultError('');
+          if (typeof refreshProfile === 'function') {
+            refreshProfile();
+          }
         } else {
           setResultError('Menunggu host menyelesaikan permainan...');
         }
@@ -145,7 +152,9 @@ export default function LiveQuizResultScreen({ route, navigation }) {
             <View style={styles.rewardItem}>
               <Text style={styles.rewardIcon}>⭐</Text>
               <Text style={styles.rewardVal}>{sortedPlayers.find((p) => p.isYou)?.score || 0} poin</Text>
-              <Text style={styles.rewardSub}>Skor akhir</Text>
+              <Text style={styles.rewardSub}>
+                {myXpEarned > 0 ? `Skor akhir • +${myXpEarned} XP` : 'Skor akhir'}
+              </Text>
             </View>
 
             <View style={styles.rewardDivider} />

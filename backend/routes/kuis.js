@@ -94,7 +94,7 @@ export function calculateLiveQuizScore(question, optionIndex, questionStartedAt,
   };
 }
 
-export function calculateVerifiedQuizResult(correctAnswers, answers) {
+export function calculateVerifiedQuizResult(correctAnswers, answers, answerDurationsMs) {
   if (
     !Array.isArray(correctAnswers) ||
     !Array.isArray(answers) ||
@@ -106,11 +106,54 @@ export function calculateVerifiedQuizResult(correctAnswers, answers) {
     throw new Error('Jawaban yang dikirim tidak sesuai dengan soal.');
   }
 
-  const correctCount = answers.reduce(
-    (count, answer, index) => count + (answer === correctAnswers[index] ? 1 : 0),
-    0
-  );
-  return { correctCount, xpEarned: correctCount * 10 };
+  let correctCount = 0;
+  let xpEarned = 0;
+
+  answers.forEach((answer, index) => {
+    const isCorrect = answer === correctAnswers[index];
+    if (isCorrect) {
+      correctCount += 1;
+      let speedBonus = 0;
+      if (Array.isArray(answerDurationsMs)) {
+        const duration = Number(answerDurationsMs[index]);
+        if (Number.isFinite(duration) && duration >= 0) {
+          if (duration <= 5000) speedBonus = 5;
+          else if (duration <= 10000) speedBonus = 3;
+          else if (duration <= 15000) speedBonus = 1;
+        }
+      }
+      xpEarned += 10 + speedBonus;
+    } else {
+      // Tetap beri XP partisipasi agar bermain kuis tetap menambah XP, namun lebih rendah dari jawaban benar
+      xpEarned += 2;
+    }
+  });
+
+  return { correctCount, xpEarned };
+}
+
+export function calculateLiveQuizXp(answerLog, totalQuestions = 0) {
+  const safeLog = Array.isArray(answerLog) ? answerLog : [];
+  let xpEarned = 0;
+  const answeredIndices = new Set();
+
+  for (const entry of safeLog) {
+    if (Number.isInteger(entry?.question_index)) {
+      answeredIndices.add(entry.question_index);
+    }
+    if (entry?.is_correct) {
+      const extraSpeedPoints = Math.max(0, Number(entry.points || 0) - LIVE_QUIZ_BASE_POINTS);
+      const speedBonus = Math.round(extraSpeedPoints / 150);
+      xpEarned += 12 + speedBonus;
+    } else {
+      xpEarned += 3;
+    }
+  }
+
+  const unansweredCount = Math.max(0, Number(totalQuestions || 0) - answeredIndices.size);
+  xpEarned += unansweredCount * 2;
+
+  return Math.max(totalQuestions > 0 ? 5 : 0, xpEarned);
 }
 
 export function serializeLiveQuestion(question, revealAnswer) {
@@ -264,7 +307,7 @@ router.post('/mandiri/selesai', wajibLogin, async (req, res) => {
   }
 
   const { correctCount: jumlahBenar, xpEarned: xpDitambahkan } =
-    calculateVerifiedQuizResult(correctAnswers, answers);
+    calculateVerifiedQuizResult(correctAnswers, answers, req.body.answer_durations_ms);
   const judulKuis = typeof materi_judul === 'string' ? materi_judul.trim().slice(0, 100) : '';
   const connection = await pool.getConnection();
   try {
@@ -608,6 +651,7 @@ router.get('/ruang/:id_ruang/state', wajibLogin, async (req, res) => {
       question: serializeLiveQuestion(question, questionClosed),
       has_answered: Boolean(myAnswerRecord),
       my_answer: myAnswer,
+      my_xp_earned: room.STATUS === 'FINISHED' ? Number(state.xp_rewards?.[req.user.sub]) || 0 : 0,
       answer_count: answeredCount,
       all_answered: participants.length > 0 && answeredCount === participants.length,
       participants: participants.map((item) => ({
@@ -735,7 +779,7 @@ router.post('/ruang/:id_ruang/lanjut', wajibLogin, async (req, res) => {
 
     const state = parseRoomState(room);
     const [participantRows] = await connection.query(
-      'SELECT LOG_JAWABAN FROM PESERTA_MAIN WHERE ID_RUANG_MAIN = ?',
+      'SELECT ID_PENGGUNA, LOG_JAWABAN FROM PESERTA_MAIN WHERE ID_RUANG_MAIN = ?',
       [room.ID_RUANG_MAIN]
     );
     const everyoneAnswered = participantRows.length > 0 && participantRows.every((item) =>
@@ -750,6 +794,36 @@ router.post('/ruang/:id_ruang/lanjut', wajibLogin, async (req, res) => {
     state.current_question_index += 1;
     if (state.current_question_index >= state.questions.length) {
       state.finished_at = Date.now();
+      const xpRewards = {};
+
+      for (const participant of participantRows) {
+        const participantLog = parseAnswerLog(participant.LOG_JAWABAN);
+        const xpEarned = calculateLiveQuizXp(participantLog, state.questions.length);
+        xpRewards[participant.ID_PENGGUNA] = xpEarned;
+
+        const logId = `${room.ID_RUANG_MAIN}_${participant.ID_PENGGUNA}`.slice(0, 36);
+        const [insertRes] = await connection.query(
+          'INSERT IGNORE INTO LOG_XP (ID_LOG, ID_PENGGUNA, JUMLAH_XP, KETERANGAN) VALUES (?, ?, ?, ?)',
+          [
+            logId,
+            participant.ID_PENGGUNA,
+            xpEarned,
+            `Live Quiz: ${String(state.judul_kuis || 'Pertarungan Tim').slice(0, 100)}`,
+          ]
+        );
+        if (insertRes.affectedRows > 0) {
+          await connection.query(
+            `UPDATE PENGGUNA
+             SET TOTAL_XP = TOTAL_XP + ?,
+                 STREAK_HARIAN = IF(TANGGAL_TERAKHIR_AKTIF = CURRENT_DATE(), STREAK_HARIAN, STREAK_HARIAN + 1),
+                 TANGGAL_TERAKHIR_AKTIF = CURRENT_DATE()
+             WHERE ID_PENGGUNA = ?`,
+            [xpEarned, participant.ID_PENGGUNA]
+          );
+        }
+      }
+
+      state.xp_rewards = xpRewards;
       await connection.query(
         "UPDATE RUANG_MAIN SET STATUS = 'FINISHED', LOG_SOAL = ? WHERE ID_RUANG_MAIN = ?",
         [JSON.stringify(state), room.ID_RUANG_MAIN]
@@ -777,18 +851,53 @@ router.post('/ruang/:id_ruang/lanjut', wajibLogin, async (req, res) => {
   }
 });
 
+export function normalizeInviteUsernames({ username, usernames } = {}) {
+  const rawList = [];
+  if (typeof username === 'string' && username.trim()) {
+    rawList.push(...username.split(','));
+  }
+  if (Array.isArray(usernames)) {
+    for (const item of usernames) {
+      if (typeof item === 'string' && item.trim()) {
+        rawList.push(...item.split(','));
+      }
+    }
+  }
+
+  const seen = new Set();
+  const normalized = [];
+  for (const raw of rawList) {
+    const cleaned = raw.trim().replace(/^@+/, '');
+    if (!cleaned) continue;
+    const key = cleaned.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      normalized.push(cleaned);
+    }
+  }
+  return normalized;
+}
+
 // ==========================================
 // 6. DAFTAR TEMAN / PENGGUNA LAIN UNTUK DIUNDANG
 // ==========================================
 router.get('/teman', wajibLogin, async (req, res) => {
+  const search = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
   try {
+    const params = [req.user.sub];
+    let filterSql = '';
+    if (search) {
+      filterSql = 'AND LOWER(NAMA_PENGGUNA) LIKE ?';
+      params.push(`%${search}%`);
+    }
+
     const [teman] = await pool.query(
       `SELECT ID_PENGGUNA, NAMA_PENGGUNA, COALESCE(AVATAR, '👨‍🎓') AS AVATAR, STREAK_HARIAN 
        FROM PENGGUNA 
-       WHERE ID_PENGGUNA != ? 
+       WHERE ID_PENGGUNA != ? ${filterSql}
        ORDER BY NAMA_PENGGUNA ASC 
        LIMIT 50`,
-      [req.user.sub]
+      params
     );
     res.json({ teman });
   } catch (e) {
@@ -798,58 +907,282 @@ router.get('/teman', wajibLogin, async (req, res) => {
 });
 
 // ==========================================
-// 7. UNDANG TEMAN KE RUANG LIVE KUIS (Push Notification)
+// 7. UNDANG TEMAN KE RUANG LIVE KUIS (Username + In-App Invite + Push)
 // ==========================================
 router.post('/ruang/undang', wajibLogin, async (req, res) => {
-  const { id_teman, id_teman_list, kode_game, nama_kuis } = req.body;
+  const { id_ruang_main, id_teman, id_teman_list, username, usernames, kode_game, nama_kuis } = req.body;
   const idHost = req.user.sub;
 
-  if (!kode_game) {
-    return res.status(400).json({ pesan: 'Kode game ruang kuis wajib disertakan' });
+  if (!kode_game && !id_ruang_main) {
+    return res.status(400).json({ pesan: 'Kode game atau ID ruang kuis wajib disertakan' });
   }
 
-  // Gabungkan id_teman tunggal atau array
-  const daftarTarget = [];
-  if (id_teman) daftarTarget.push(id_teman);
+  const requestedUsernames = normalizeInviteUsernames({ username, usernames });
+  const daftarTargetId = [];
+  if (id_teman) daftarTargetId.push(id_teman);
   if (Array.isArray(id_teman_list)) {
-    daftarTarget.push(...id_teman_list);
+    daftarTargetId.push(...id_teman_list);
   }
+  const targetIdUnik = [...new Set(daftarTargetId)].filter((id) => id && id !== idHost);
 
-  const targetUnik = [...new Set(daftarTarget)].filter((id) => id && id !== idHost);
-
-  if (targetUnik.length === 0) {
-    return res.status(400).json({ pesan: 'Pilih minimal satu teman untuk diundang' });
+  if (requestedUsernames.length === 0 && targetIdUnik.length === 0) {
+    return res.status(400).json({ pesan: 'Masukkan username atau pilih minimal satu teman untuk diundang' });
   }
 
   try {
-    // Ambil nama pengguna yang mengundang
+    // Pastikan ruang kuis valid dan masih menunggu peserta
+    const [rooms] = id_ruang_main
+      ? await pool.query(
+          'SELECT ID_RUANG_MAIN, KODE_GAME, STATUS, LOG_SOAL FROM RUANG_MAIN WHERE ID_RUANG_MAIN = ? LIMIT 1',
+          [id_ruang_main]
+        )
+      : await pool.query(
+          'SELECT ID_RUANG_MAIN, KODE_GAME, STATUS, LOG_SOAL FROM RUANG_MAIN WHERE KODE_GAME = ? LIMIT 1',
+          [String(kode_game).trim().toUpperCase()]
+        );
+
+    if (rooms.length === 0) {
+      return res.status(404).json({ pesan: 'Ruang kuis tidak ditemukan' });
+    }
+    const room = rooms[0];
+    if (room.STATUS !== 'WAITING') {
+      return res.status(409).json({ pesan: 'Permainan sudah dimulai atau selesai' });
+    }
+
+    let judulKuisRoom = nama_kuis ? String(nama_kuis).trim().slice(0, 100) : '';
+    if (!judulKuisRoom && room.LOG_SOAL) {
+      try {
+        judulKuisRoom = JSON.parse(room.LOG_SOAL)?.judul_kuis || '';
+      } catch (_) {}
+    }
+
     const [hostRows] = await pool.query(
       'SELECT NAMA_PENGGUNA FROM PENGGUNA WHERE ID_PENGGUNA = ?',
       [idHost]
     );
     const namaHost = hostRows[0]?.NAMA_PENGGUNA || 'Teman Anda';
-    const judulKuis = nama_kuis ? `"${nama_kuis}"` : 'bersama';
 
-    let berhasilDikirim = 0;
-    for (const idTarget of targetUnik) {
-      const hasil = await kirimNotifikasiKeUser(idTarget, {
-        title: 'Tantangan Kuis Tim! ⚔️',
-        body: `${namaHost} mengundangmu bermain kuis ${judulKuis} (Kode: ${kode_game}). Yuk gabung sekarang!`,
-        data: {
-          screen: 'LobbyKuisScreen',
-          kode_game: kode_game,
-        },
-      });
-      if (hasil.length > 0) berhasilDikirim++;
+    const targetUsersMap = new Map();
+    const notFoundUsernames = [];
+    let triedSelfOnly = false;
+
+    if (targetIdUnik.length > 0) {
+      const [rowsById] = await pool.query(
+        'SELECT ID_PENGGUNA, NAMA_PENGGUNA, COALESCE(AVATAR, "👨‍🎓") AS AVATAR FROM PENGGUNA WHERE ID_PENGGUNA IN (?)',
+        [targetIdUnik]
+      );
+      for (const u of rowsById) {
+        if (u.ID_PENGGUNA !== idHost) {
+          targetUsersMap.set(u.ID_PENGGUNA, u);
+        }
+      }
     }
 
-    res.json({
-      pesan: `Undangan kuis terkirim ke ${targetUnik.length} teman (${berhasilDikirim} perangkat menerima notifikasi)`,
-      berhasil_terkirim: berhasilDikirim,
+    for (const uname of requestedUsernames) {
+      const [rowsByName] = await pool.query(
+        'SELECT ID_PENGGUNA, NAMA_PENGGUNA, COALESCE(AVATAR, "👨‍🎓") AS AVATAR FROM PENGGUNA WHERE LOWER(NAMA_PENGGUNA) = ? LIMIT 1',
+        [uname.toLowerCase()]
+      );
+      if (rowsByName.length === 0) {
+        notFoundUsernames.push(uname);
+        continue;
+      }
+      const found = rowsByName[0];
+      if (found.ID_PENGGUNA === idHost) {
+        triedSelfOnly = true;
+        continue;
+      }
+      targetUsersMap.set(found.ID_PENGGUNA, found);
+    }
+
+    const targets = [...targetUsersMap.values()];
+    if (targets.length === 0) {
+      if (notFoundUsernames.length > 0) {
+        return res.status(404).json({
+          pesan: `Username "${notFoundUsernames.join(', ')}" tidak ditemukan. Pastikan ejaan username temanmu benar.`,
+          not_found: notFoundUsernames,
+        });
+      }
+      if (triedSelfOnly) {
+        return res.status(400).json({ pesan: 'Kamu tidak dapat mengundang dirimu sendiri.' });
+      }
+      return res.status(404).json({ pesan: 'Pengguna yang diundang tidak ditemukan.' });
+    }
+
+    let pushSentCount = 0;
+    const invitedList = [];
+
+    for (const target of targets) {
+      const [existingInvite] = await pool.query(
+        "SELECT ID_UNDANGAN FROM UNDANGAN_KUIS WHERE ID_RUANG_MAIN = ? AND ID_PENERIMA = ? AND STATUS = 'PENDING' LIMIT 1",
+        [room.ID_RUANG_MAIN, target.ID_PENGGUNA]
+      );
+
+      if (existingInvite.length === 0) {
+        await pool.query(
+          `INSERT INTO UNDANGAN_KUIS (ID_UNDANGAN, ID_RUANG_MAIN, ID_PENGIRIM, ID_PENERIMA, KODE_GAME, JUDUL_KUIS, STATUS)
+           VALUES (?, ?, ?, ?, ?, ?, 'PENDING')`,
+          [
+            crypto.randomUUID(),
+            room.ID_RUANG_MAIN,
+            idHost,
+            target.ID_PENGGUNA,
+            room.KODE_GAME,
+            judulKuisRoom || 'Kuis Live',
+          ]
+        );
+      }
+
+      invitedList.push({
+        id_pengguna: target.ID_PENGGUNA,
+        nama_pengguna: target.NAMA_PENGGUNA,
+        avatar: target.AVATAR,
+      });
+
+      try {
+        const hasil = await kirimNotifikasiKeUser(target.ID_PENGGUNA, {
+          title: 'Tantangan Kuis Tim! ⚔️',
+          body: `${namaHost} mengundangmu bermain kuis ${judulKuisRoom ? `"${judulKuisRoom}"` : 'bersama'} (Kode: ${room.KODE_GAME}). Yuk gabung sekarang!`,
+          data: {
+            screen: 'LiveQuizJoin',
+            kode_game: room.KODE_GAME,
+          },
+        });
+        if (hasil.length > 0) pushSentCount++;
+      } catch (pushErr) {
+        console.warn('[Notif Undang Error]', pushErr.message);
+      }
+    }
+
+    const invitedNames = invitedList.map((u) => u.nama_pengguna).join(', ');
+    const extraNote = notFoundUsernames.length > 0
+      ? ` (Username tidak ditemukan: ${notFoundUsernames.join(', ')})`
+      : '';
+
+    return res.json({
+      pesan: `Undangan kuis berhasil dikirim ke ${invitedNames}${extraNote}`,
+      invited: invitedList,
+      not_found: notFoundUsernames,
+      berhasil_terkirim: pushSentCount,
     });
   } catch (e) {
     console.error('Error Undang Teman Kuis:', e);
-    res.status(500).json({ pesan: 'Gagal mengirim undangan kuis' });
+    return res.status(500).json({ pesan: 'Gagal mengirim undangan kuis' });
+  }
+});
+
+// ==========================================
+// 8. DAFTAR UNDANGAN KUIS MASUK UNTUK PENGGUNA
+// ==========================================
+router.get('/undangan', wajibLogin, async (req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT u.ID_UNDANGAN AS id_undangan,
+              u.ID_RUANG_MAIN AS id_ruang_main,
+              u.KODE_GAME AS kode_game,
+              COALESCE(u.JUDUL_KUIS, 'Kuis Live') AS judul_kuis,
+              u.STATUS AS status,
+              u.DIBUAT_PADA AS dibuat_pada,
+              p.ID_PENGGUNA AS pengirim_id,
+              p.NAMA_PENGGUNA AS pengirim_nama,
+              COALESCE(p.AVATAR, '👨‍🎓') AS pengirim_avatar
+       FROM UNDANGAN_KUIS u
+       JOIN RUANG_MAIN r ON r.ID_RUANG_MAIN = u.ID_RUANG_MAIN
+       JOIN PENGGUNA p ON p.ID_PENGGUNA = u.ID_PENGIRIM
+       WHERE u.ID_PENERIMA = ?
+         AND u.STATUS = 'PENDING'
+         AND r.STATUS = 'WAITING'
+       ORDER BY u.DIBUAT_PADA DESC
+       LIMIT 20`,
+      [req.user.sub]
+    );
+    res.json({ undangan: rows });
+  } catch (e) {
+    console.error('Error Get Undangan Kuis:', e);
+    res.status(500).json({ pesan: 'Gagal mengambil daftar undangan kuis' });
+  }
+});
+
+// ==========================================
+// 9. TERIMA UNDANGAN KUIS & GABUNG KE RUANG
+// ==========================================
+router.post('/undangan/:id_undangan/terima', wajibLogin, async (req, res) => {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+
+    const [invites] = await connection.query(
+      'SELECT * FROM UNDANGAN_KUIS WHERE ID_UNDANGAN = ? AND ID_PENERIMA = ? LIMIT 1 FOR UPDATE',
+      [req.params.id_undangan, req.user.sub]
+    );
+    if (invites.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ pesan: 'Undangan kuis tidak ditemukan' });
+    }
+    const invite = invites[0];
+
+    const [rooms] = await connection.query(
+      'SELECT ID_RUANG_MAIN, KODE_GAME, STATUS FROM RUANG_MAIN WHERE ID_RUANG_MAIN = ? LIMIT 1 FOR UPDATE',
+      [invite.ID_RUANG_MAIN]
+    );
+    if (rooms.length === 0) {
+      await connection.rollback();
+      return res.status(404).json({ pesan: 'Ruang kuis sudah tidak tersedia' });
+    }
+    const room = rooms[0];
+
+    const [existingMember] = await connection.query(
+      'SELECT ID_PESERTA FROM PESERTA_MAIN WHERE ID_RUANG_MAIN = ? AND ID_PENGGUNA = ? LIMIT 1',
+      [room.ID_RUANG_MAIN, req.user.sub]
+    );
+
+    if (existingMember.length === 0) {
+      if (room.STATUS !== 'WAITING') {
+        await connection.rollback();
+        return res.status(409).json({ pesan: 'Permainan sudah dimulai atau selesai' });
+      }
+      await connection.query(
+        `INSERT INTO PESERTA_MAIN (ID_PESERTA, ID_RUANG_MAIN, ID_PENGGUNA, SKOR, LOG_JAWABAN)
+         VALUES (?, ?, ?, 0, '[]')`,
+        [crypto.randomUUID(), room.ID_RUANG_MAIN, req.user.sub]
+      );
+    }
+
+    await connection.query(
+      "UPDATE UNDANGAN_KUIS SET STATUS = 'ACCEPTED' WHERE ID_UNDANGAN = ?",
+      [invite.ID_UNDANGAN]
+    );
+
+    await connection.commit();
+    return res.json({
+      pesan: 'Berhasil bergabung ke ruang live kuis',
+      id_ruang_main: room.ID_RUANG_MAIN,
+      kode_game: room.KODE_GAME,
+      status: room.STATUS,
+      judul_kuis: invite.JUDUL_KUIS,
+    });
+  } catch (e) {
+    await connection.rollback();
+    console.error('Error Terima Undangan Kuis:', e);
+    return res.status(500).json({ pesan: 'Gagal bergabung ke ruang kuis' });
+  } finally {
+    connection.release();
+  }
+});
+
+// ==========================================
+// 10. TOLAK UNDANGAN KUIS
+// ==========================================
+router.post('/undangan/:id_undangan/tolak', wajibLogin, async (req, res) => {
+  try {
+    await pool.query(
+      "UPDATE UNDANGAN_KUIS SET STATUS = 'DECLINED' WHERE ID_UNDANGAN = ? AND ID_PENERIMA = ?",
+      [req.params.id_undangan, req.user.sub]
+    );
+    res.json({ pesan: 'Undangan ditolak' });
+  } catch (e) {
+    console.error('Error Tolak Undangan Kuis:', e);
+    res.status(500).json({ pesan: 'Gagal menolak undangan kuis' });
   }
 });
 

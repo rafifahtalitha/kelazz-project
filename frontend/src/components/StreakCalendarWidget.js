@@ -31,14 +31,12 @@ export default function StreakCalendarWidget({ activeDaysMap = {}, streakHarian 
   const statsMonthly = useMemo(() => {
     const prefix = `${year}-${String(month + 1).padStart(2, '0')}`;
     let activeDaysCount = 0;
-    let xpBulanIni = 0;
-    Object.entries(activeDaysMap).forEach(([tanggal, data]) => {
+    Object.keys(activeDaysMap).forEach((tanggal) => {
       if (tanggal.startsWith(prefix)) {
         activeDaysCount++;
-        xpBulanIni += typeof data === 'number' ? data : (data?.total_xp || 0);
       }
     });
-    return { activeDaysCount, xpBulanIni };
+    return { activeDaysCount };
   }, [activeDaysMap, year, month]);
 
   // longestStreak tidak lagi ditampilkan di kalender (ada di ProfilScreen)
@@ -85,10 +83,6 @@ export default function StreakCalendarWidget({ activeDaysMap = {}, streakHarian 
         <View style={[styles.statBox, styles.statBoxLeft]}>
           <Text style={styles.statNum}>📆 {statsMonthly.activeDaysCount}</Text>
           <Text style={styles.statLbl}>Hari Aktif Bulan Ini</Text>
-        </View>
-        <View style={[styles.statBox, styles.statBoxRight]}>
-          <Text style={styles.statNum}>⭐ {statsMonthly.xpBulanIni}</Text>
-          <Text style={styles.statLbl}>XP Bulan Ini</Text>
         </View>
       </View>
 
@@ -189,23 +183,21 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
     borderRadius: 12,
-    padding: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
     alignItems: 'center',
-    gap: 2,
+    gap: 3,
   },
   statBoxLeft: {
     backgroundColor: colors.primaryLight,
   },
-  statBoxRight: {
-    backgroundColor: colors.background,
-  },
   statNum: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '800',
     color: colors.textPrimary,
   },
   statLbl: {
-    fontSize: 9,
+    fontSize: 11,
     color: colors.textSecondary,
     fontWeight: '600',
     textAlign: 'center',

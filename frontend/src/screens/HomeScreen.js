@@ -195,7 +195,7 @@ export default function HomeScreen({ navigation }) {
 
         {/* Section Materi Terakhir */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}></Text>
+          <Text style={styles.sectionTitle}>Materi Terakhir</Text>
           <TouchableOpacity onPress={() => navigation.navigate('MainApp', { screen: 'Materi' })}>
             <Text style={styles.linkText}>Lihat semua</Text>
           </TouchableOpacity>
@@ -207,7 +207,7 @@ export default function HomeScreen({ navigation }) {
             if (latestCatatan) {
               navigation.navigate('DetailCatatan', { materiData: latestCatatan });
             } else {
-              navigation.navigate('DetailCatatan');
+              navigation.navigate('ImporMateri');
             }
           }}
           activeOpacity={0.85}

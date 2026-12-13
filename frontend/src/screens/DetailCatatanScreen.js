@@ -6,30 +6,88 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AuthContext } from '../context/AuthContext';
+import { MateriContext } from '../context/MateriContext';
+import apiClient from '../api/client';
 import { colors } from '../theme/colors';
 
 export default function DetailCatatanScreen({ route, navigation }) {
   const { completeRoadmapStep, isRoadmapStepCompleted, recordQuizAttempt, userData } =
     useContext(AuthContext);
+  const { updateCatatan } = useContext(MateriContext);
 
   // Tab aktif: 'catatan' | 'roadmap' | 'kuis'
   const [activeTab, setActiveTab] = useState('catatan');
   const [expandedSummaryIndex, setExpandedSummaryIndex] = useState(null);
   const [isSourceExpanded, setIsSourceExpanded] = useState(false);
+  const [isGenerating, setIsGenerating] = useState(false);
 
   // Data Materi (Bisa dari params 'catatan' atau 'materiData', dengan fallback default)
   const incoming = route.params?.catatan || route.params?.materiData;
-  const materiData = incoming || {
-    judul: 'Belum Ada Catatan',
-    mataKuliah: 'Ruang Belajar',
-    tanggal: 'Hari ini',
-    isi_catatan: '',
-    rangkuman: [],
-    kuis: [],
-    roadmap: [],
+  const [materiData, setMateriData] = useState(
+    incoming || {
+      judul: 'Belum Ada Catatan',
+      mataKuliah: 'Ruang Belajar',
+      tanggal: 'Hari ini',
+      isi_catatan: '',
+      rangkuman: [],
+      kuis: [],
+      roadmap: [],
+    }
+  );
+
+  const handleGenerateFromNote = async (targetTab) => {
+    const sourceText = (materiData.isi_catatan || '').trim();
+    if (!sourceText) {
+      navigation.navigate('ImporMateri', { defaultFolder: materiData.mataKuliah });
+      return;
+    }
+
+    setIsGenerating(true);
+    try {
+      const response = await apiClient.post(
+        '/api/materi/generate',
+        {
+          judul: materiData.judul || 'Ringkasan Catatan',
+          jenis_sumber: 'text',
+          isi_catatan: sourceText,
+          generate_kuis: true,
+        },
+        { timeout: 300000 }
+      );
+      const generated = response.data;
+      const roadmapList = (generated.roadmap || []).map((step, index) => ({
+        ...step,
+        id: `${materiData.judul}_step_${index + 1}`,
+      }));
+      const kuisList = (generated.soal_kuis || []).map((question, index) => ({
+        ...question,
+        id: question.id || index + 1,
+      }));
+      const patch = {
+        rangkuman: generated.ringkasan || materiData.rangkuman || [],
+        roadmap: roadmapList.length > 0 ? roadmapList : materiData.roadmap || [],
+        kuis: kuisList,
+        kuisAttemptToken: generated.kuis_attempt_token || null,
+      };
+      const nextNote = { ...materiData, ...patch };
+      setMateriData(nextNote);
+      if (materiData.id && typeof updateCatatan === 'function') {
+        await updateCatatan(materiData.id, patch);
+      }
+      if (targetTab) setActiveTab(targetTab);
+      Alert.alert('Berhasil ✨', 'Ringkasan dan soal kuis AI berhasil dibuat dari catatan ini!');
+    } catch (error) {
+      Alert.alert(
+        'Gagal Memproses AI',
+        error.response?.data?.pesan || error.message || 'Pastikan server backend aktif dan coba lagi.'
+      );
+    } finally {
+      setIsGenerating(false);
+    }
   };
 
   // Hitung Progres Roadmap
@@ -157,15 +215,32 @@ export default function DetailCatatanScreen({ route, navigation }) {
                 </View>
                 <View style={styles.noteDivider} />
                 <Text style={styles.noteBodyText}>{isiCatatan}</Text>
+                <TouchableOpacity
+                  style={styles.inlineActionBtn}
+                  onPress={() => handleGenerateFromNote('catatan')}
+                  disabled={isGenerating}
+                >
+                  {isGenerating ? (
+                    <ActivityIndicator size="small" color="white" />
+                  ) : (
+                    <Text style={styles.inlineActionBtnText}>✨ Buat Ringkasan AI Sekarang</Text>
+                  )}
+                </TouchableOpacity>
               </View>
             ) : (
               <View style={styles.emptyCard}>
                 <Text style={styles.emptyIcon}>📭</Text>
                 <Text style={styles.emptyTitle}>Catatan Kosong</Text>
                 <Text style={styles.emptyDesc}>
-                  Belum ada ringkasan untuk materi ini. Impor ulang sumber yang dapat dibaca untuk
-                  menghasilkan ringkasan.
+                  Belum ada ringkasan untuk materi ini. Impor sumber yang dapat dibaca untuk
+                  menghasilkan ringkasan otomatis.
                 </Text>
+                <TouchableOpacity
+                  style={styles.inlineActionBtn}
+                  onPress={() => navigation.navigate('ImporMateri', { defaultFolder: materiData.mataKuliah })}
+                >
+                  <Text style={styles.inlineActionBtnText}>➕ Impor & Ringkas Materi AI</Text>
+                </TouchableOpacity>
               </View>
             )}
 
@@ -446,9 +521,24 @@ export default function DetailCatatanScreen({ route, navigation }) {
               <Text style={styles.soalInfoText}>
                 📊 Total {(materiData.kuis || []).length} butir soal tersedia
                 {(materiData.kuis || []).length === 0
-                  ? ' — Import ulang materi untuk generate soal otomatis'
+                  ? ' — Generate soal dari catatan atau impor materi baru'
                   : ' • +10 XP per jawaban benar'}
               </Text>
+              {(materiData.kuis || []).length === 0 && (
+                <TouchableOpacity
+                  style={[styles.inlineActionBtn, { marginTop: 10 }]}
+                  onPress={() => handleGenerateFromNote('kuis')}
+                  disabled={isGenerating}
+                >
+                  {isGenerating ? (
+                    <ActivityIndicator size="small" color="white" />
+                  ) : (
+                    <Text style={styles.inlineActionBtnText}>
+                      {isiCatatan ? '✨ Generate Soal Kuis AI Sekarang' : '➕ Impor Materi untuk Buat Kuis'}
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              )}
             </View>
           </View>
         )}
@@ -825,4 +915,18 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
   },
   soalInfoText: { fontSize: 12, color: colors.textSecondary, fontWeight: '600', lineHeight: 18 },
+  inlineActionBtn: {
+    marginTop: 12,
+    backgroundColor: colors.primary,
+    borderRadius: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inlineActionBtnText: {
+    color: 'white',
+    fontSize: 13,
+    fontWeight: '800',
+  },
 });

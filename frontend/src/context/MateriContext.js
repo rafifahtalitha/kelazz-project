@@ -56,9 +56,22 @@ export const MateriProvider = ({ children }) => {
 
   // 1. Buat Folder Materi Baru (tabel MATERI)
   const createFolder = async (title, desc) => {
-    const newId = `f_${Date.now()}`;
+    let resolvedId = `f_${Date.now()}`;
+    try {
+      const res = await apiClient.post('/api/materi', {
+        nama_materi: title.trim(),
+        deskripsi: desc?.trim() || '',
+        is_favorite: false,
+      });
+      if (res.data?.materi?.id_materi) {
+        resolvedId = res.data.materi.id_materi;
+      }
+    } catch (err) {
+      // offline / fallback ke ID lokal
+    }
+
     const newFolder = {
-      id: newId,
+      id: resolvedId,
       title: title.trim(),
       desc: desc?.trim() || 'Folder materi kuliah',
       icon: '📁',
@@ -71,16 +84,6 @@ export const MateriProvider = ({ children }) => {
 
     const updated = [newFolder, ...folders];
     await saveFolders(updated);
-
-    try {
-      await apiClient.post('/api/materi', {
-        nama_materi: title.trim(),
-        deskripsi: desc?.trim() || '',
-        is_favorite: false,
-      });
-    } catch (err) {
-      // offline / demo
-    }
 
     return newFolder;
   };
@@ -146,6 +149,7 @@ export const MateriProvider = ({ children }) => {
           mataKuliah: f.title,
           tanggal: 'Hari ini',
           sumber: newCatatan.sumber || 'Teks Catatan',
+          isi_catatan: newCatatan.kontenTeks || newCatatan.isi_catatan || '',
           rangkuman: newCatatan.rangkuman || [
             {
               poinUtama: `Konsep Utama: ${noteJudul}`,
@@ -203,6 +207,23 @@ export const MateriProvider = ({ children }) => {
     return createdCatatan;
   };
 
+  // 2b. Perbarui isi catatan yang sudah tersimpan (misal setelah generate kuis/ringkasan)
+  const updateCatatan = async (catatanId, patch) => {
+    let updatedNote = null;
+    const updatedFolders = folders.map((f) => ({
+      ...f,
+      catatanList: (f.catatanList || []).map((c) => {
+        if (c.id === catatanId) {
+          updatedNote = { ...c, ...patch };
+          return updatedNote;
+        }
+        return c;
+      }),
+    }));
+    await saveFolders(updatedFolders);
+    return updatedNote;
+  };
+
   // 3. Dapatkan seluruh catatan untuk Kuis Arena & Live Quiz
   const getAllCatatan = () => {
     const list = [];
@@ -227,6 +248,7 @@ export const MateriProvider = ({ children }) => {
         isLoaded,
         createFolder,
         addCatatan,
+        updateCatatan,
         getAllCatatan,
         toggleFavorite,
       }}

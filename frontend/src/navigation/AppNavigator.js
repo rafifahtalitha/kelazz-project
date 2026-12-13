@@ -1,6 +1,6 @@
 import React, { useContext } from 'react';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 
 import { AuthContext } from '../context/AuthContext';
@@ -17,9 +17,17 @@ import LiveQuizBattleScreen from '../screens/LiveQuizBattleScreen';
 import LiveQuizResultScreen from '../screens/LiveQuizResultScreen';
 import LeaderboardScreen from '../screens/LeaderboardScreen';
 import RoadmapStepDetailScreen from '../screens/RoadmapStepDetailScreen';
+import QuizInviteOverlay from '../components/QuizInviteOverlay';
 import { colors } from '../theme/colors';
 
 const Stack = createNativeStackNavigator();
+export const navigationRef = createNavigationContainerRef();
+
+export function navigateFromOutside(name, params) {
+  if (navigationRef.isReady()) {
+    navigationRef.navigate(name, params);
+  }
+}
 
 export default function AppNavigator() {
   const { isLoading, userToken } = useContext(AuthContext);
@@ -33,7 +41,7 @@ export default function AppNavigator() {
   }
 
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {userToken === null ? (
           <>
@@ -56,6 +64,7 @@ export default function AppNavigator() {
           </>
         )}
       </Stack.Navigator>
+      {userToken !== null && <QuizInviteOverlay navigationRef={navigationRef} />}
     </NavigationContainer>
   );
 }

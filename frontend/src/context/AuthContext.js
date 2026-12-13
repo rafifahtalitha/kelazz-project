@@ -370,6 +370,7 @@ export const AuthProvider = ({ children }) => {
         const response = await apiClient.post('/api/kuis/mandiri/selesai', {
           attempt_token: attempt.kuisAttemptToken,
           answers: attempt.answers,
+          answer_durations_ms: attempt.answerDurationsMs,
           materi_judul: newAttempt.materiJudul,
         });
         newAttempt.xpEarned = Number(response.data.xp_earned) || 0;
@@ -416,6 +417,25 @@ export const AuthProvider = ({ children }) => {
         'Gagal memperbarui profil pengguna';
       return { success: false, message };
     }
+  };
+
+  // 4b. Sinkronkan ulang profil (XP & Streak terbaru dari server setelah Live Quiz)
+  const refreshProfile = async () => {
+    try {
+      const response = await apiClient.get('/api/auth/me');
+      if (response.data) {
+        const updated = {
+          ...userData,
+          ...response.data,
+        };
+        setUserData(updated);
+        await AsyncStorage.setItem(STORAGE_USER_DATA, JSON.stringify(updated)).catch(() => { });
+        return updated;
+      }
+    } catch (_) {
+      // abaikan jika offline
+    }
+    return null;
   };
 
   // 5. Selesaikan Tahap Roadmap Pembelajaran (+XP Gamifikasi)
@@ -517,6 +537,7 @@ export const AuthProvider = ({ children }) => {
         quizHistory,
         recordQuizAttempt,
         updateProfile,
+        refreshProfile,
         completeRoadmapStep,
         isRoadmapStepCompleted,
         accuracyStats,

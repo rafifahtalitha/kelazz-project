@@ -1,4 +1,4 @@
-import React, { useState, useContext } from 'react';
+import React, { useState, useContext, useEffect } from 'react';
 import {
   View,
   Text,
@@ -11,6 +11,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AuthContext } from '../context/AuthContext';
 import { MateriContext } from '../context/MateriContext';
 import ModalDetailAkurasi from '../components/ModalDetailAkurasi';
+import apiClient from '../api/client';
 import { colors } from '../theme/colors';
 
 export default function KuisArenaScreen({ navigation }) {
@@ -18,6 +19,19 @@ export default function KuisArenaScreen({ navigation }) {
   const { getAllCatatan } = useContext(MateriContext);
 
   const [showAccuracyModal, setShowAccuracyModal] = useState(false);
+  const [pendingInvites, setPendingInvites] = useState([]);
+
+  useEffect(() => {
+    const fetchInvites = async () => {
+      try {
+        const res = await apiClient.get('/api/kuis/undangan');
+        setPendingInvites(res.data?.undangan || []);
+      } catch (_) {}
+    };
+    fetchInvites();
+    const unsub = navigation.addListener('focus', fetchInvites);
+    return unsub;
+  }, [navigation]);
 
   const allNotes = getAllCatatan ? getAllCatatan() : [];
   const accuracyStats = computeAccuracyStats
@@ -31,18 +45,29 @@ export default function KuisArenaScreen({ navigation }) {
   const displayMateriList = allNotes;
 
   const handleStartSoloWithNote = (item) => {
+    const soalList = (item.kuis || []).map((k, i) => ({
+      id: k.id || `soal_${i}`,
+      pertanyaan: k.pertanyaan,
+      pilihan: k.opsi || k.pilihan || k.pilihan_jawaban || [],
+      jawabanBenar: k.jawabanBenar ?? k.jawaban_benar ?? 0,
+      pembahasan: k.pembahasan || 'Pembahasan otomatis berdasarkan materi kuliah terkait.',
+    }));
+
+    if (soalList.length === 0) {
+      Alert.alert(
+        'Bank Soal Kosong',
+        'Catatan ini belum memiliki soal kuis. Buka catatan untuk membuat soal kuis AI.',
+        [{ text: 'OK' }]
+      );
+      return;
+    }
+
     navigation.navigate('KuisMandiri', {
       materi: {
         judul: item.judul,
         mataKuliah: item.mataKuliah || item.folderTitle || 'Mata Kuliah',
       },
-      soalList: item.kuis?.map((k) => ({
-        id: k.id,
-        pertanyaan: k.pertanyaan,
-        pilihan: k.opsi || k.pilihan || ['A', 'B', 'C', 'D'],
-        jawabanBenar: k.jawabanBenar ?? 0,
-        pembahasan: k.pembahasan || 'Pembahasan otomatis berdasarkan materi kuliah terkait.',
-      })),
+      soalList,
       kuisAttemptToken: item.kuisAttemptToken,
     });
   };
@@ -95,6 +120,28 @@ export default function KuisArenaScreen({ navigation }) {
             </View>
           </TouchableOpacity>
         </View>
+
+        {/* ======================================================== */}
+        {/* BANNER UNDANGAN KUIS MASUK */}
+        {/* ======================================================== */}
+        {pendingInvites.length > 0 && (
+          <TouchableOpacity
+            style={styles.inviteBanner}
+            activeOpacity={0.85}
+            onPress={() => navigation.navigate('LiveQuizJoin')}
+          >
+            <Text style={styles.inviteBannerIcon}>📩</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.inviteBannerTitle}>
+                {pendingInvites.length} Undangan Kuis Masuk!
+              </Text>
+              <Text style={styles.inviteBannerSub} numberOfLines={1}>
+                Dari {pendingInvites[0].pengirim_nama} • "{pendingInvites[0].judul_kuis}"
+              </Text>
+            </View>
+            <Text style={styles.inviteBannerAction}>Gabung ›</Text>
+          </TouchableOpacity>
+        )}
 
         {/* ======================================================== */}
         {/* LIVE KUIS / PERTARUNGAN TIM */}
@@ -210,24 +257,6 @@ export default function KuisArenaScreen({ navigation }) {
             );
           })
         )}
-
-        {/* Leaderboard Shortcut Card */}
-        <TouchableOpacity
-          style={styles.leaderboardCard}
-          activeOpacity={0.8}
-          onPress={() => navigation.navigate('Leaderboard')}
-        >
-          <View style={styles.lbIconCircle}>
-            <Text style={{ fontSize: 24 }}>🏆</Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.lbTitle}>Papan Peringkat Global</Text>
-            <Text style={styles.lbSub}>
-              Cek ranking seluruh mahasiswa dan pertahankan posisimu!
-            </Text>
-          </View>
-          <Text style={styles.lbArrow}>›</Text>
-        </TouchableOpacity>
 
         {/* Banner Tips */}
         <View style={styles.tipCard}>
@@ -535,5 +564,33 @@ const styles = StyleSheet.create({
     color: 'white',
     fontSize: 13,
     fontWeight: '700',
+  },
+  inviteBanner: {
+    backgroundColor: colors.goldLight,
+    borderRadius: 16,
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1.5,
+    borderColor: colors.gold,
+  },
+  inviteBannerIcon: {
+    fontSize: 24,
+  },
+  inviteBannerTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.textPrimary,
+  },
+  inviteBannerSub: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  inviteBannerAction: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: colors.primary,
   },
 });
