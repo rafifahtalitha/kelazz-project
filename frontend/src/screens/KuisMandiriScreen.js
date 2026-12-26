@@ -27,11 +27,17 @@ export default function KuisMandiriScreen({ route, navigation }) {
   const [isAnswerChecked, setIsAnswerChecked] = useState(false);
   const [scoreBenar, setScoreBenar] = useState(0);
   const [submittedAnswers, setSubmittedAnswers] = useState([]);
+  const [submittedDurations, setSubmittedDurations] = useState([]);
   const [isFinished, setIsFinished] = useState(false);
   const [showAccuracyModal, setShowAccuracyModal] = useState(false);
   const [verifiedXpEarned, setVerifiedXpEarned] = useState(null);
 
   const hasRecordedRef = useRef(false);
+  const questionStartTimeRef = useRef(Date.now());
+
+  useEffect(() => {
+    questionStartTimeRef.current = Date.now();
+  }, [currentIndex]);
 
   if (!soalList || soalList.length === 0) {
     return (
@@ -74,6 +80,7 @@ export default function KuisMandiriScreen({ route, navigation }) {
           salah: totalSoal - scoreBenar,
           xpEarned,
           answers: submittedAnswers,
+          answerDurationsMs: submittedDurations,
           kuisAttemptToken,
         }).then((result) => {
           setVerifiedXpEarned(result?.success ? Number(result.xpEarned) || 0 : 0);
@@ -112,9 +119,15 @@ export default function KuisMandiriScreen({ route, navigation }) {
     }
 
     const isCorrect = selectedOption === currentSoal.jawabanBenar;
+    const durationMs = Math.max(0, Date.now() - questionStartTimeRef.current);
     setSubmittedAnswers((previous) => {
       const updated = [...previous];
       updated[currentIndex] = selectedOption;
+      return updated;
+    });
+    setSubmittedDurations((previous) => {
+      const updated = [...previous];
+      updated[currentIndex] = durationMs;
       return updated;
     });
     if (isCorrect) {
@@ -218,7 +231,9 @@ export default function KuisMandiriScreen({ route, navigation }) {
               setIsAnswerChecked(false);
               setScoreBenar(0);
               setSubmittedAnswers([]);
+              setSubmittedDurations([]);
               setVerifiedXpEarned(null);
+              questionStartTimeRef.current = Date.now();
               setIsFinished(false);
             }}
           >

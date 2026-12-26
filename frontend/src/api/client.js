@@ -20,6 +20,19 @@ const apiClient = axios.create({
   },
 });
 
+let onUnauthorizedCallback = null;
+
+export function setUnauthorizedHandler(handler) {
+  onUnauthorizedCallback = typeof handler === 'function' ? handler : null;
+}
+
+const AUTH_ERROR_MESSAGES = new Set([
+  'Token kedaluwarsa',
+  'Token tidak valid',
+  'Akses ditolak. Token diperlukan.',
+  'Sesi demo lama tidak lagi didukung. Silakan masuk dengan akun.',
+]);
+
 // 1. Interceptor Request: Otomatis tempelkan Token JWT
 apiClient.interceptors.request.use(
   async (config) => {
@@ -45,6 +58,17 @@ apiClient.interceptors.response.use(
       console.log('[API Error] Network Error: Pastikan HP & Laptop di 1 WiFi dan IP benar');
     } else {
       console.log(`[API Error] Status ${error.response.status}:`, error.response.data);
+      const hasAuthHeader = Boolean(
+        error.config?.headers?.Authorization || error.config?.headers?.get?.('Authorization')
+      );
+      if (
+        error.response.status === 401 &&
+        hasAuthHeader &&
+        AUTH_ERROR_MESSAGES.has(error.response?.data?.pesan) &&
+        onUnauthorizedCallback
+      ) {
+        onUnauthorizedCallback(error.response.data.pesan);
+      }
     }
     return Promise.reject(error);
   }

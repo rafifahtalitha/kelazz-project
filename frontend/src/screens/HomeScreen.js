@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { AuthContext } from '../context/AuthContext';
 import { MateriContext } from '../context/MateriContext';
 import ModalDetailAkurasi from '../components/ModalDetailAkurasi';
+import UserAvatar from '../components/UserAvatar';
 import apiClient from '../api/client';
 import { colors } from '../theme/colors';
 import { mascots } from '../theme/images';
@@ -104,7 +105,7 @@ export default function HomeScreen({ navigation }) {
             activeOpacity={0.8}
           >
             <View style={styles.avatarCircle}>
-              <Text style={styles.avatarText}>{avatarUser}</Text>
+              <UserAvatar avatar={avatarUser} size={42} textStyle={styles.avatarText} />
             </View>
             <View style={styles.userTextGroup}>
               <Text style={styles.userName}>{namaUser}</Text>
@@ -195,7 +196,7 @@ export default function HomeScreen({ navigation }) {
 
         {/* Section Materi Terakhir */}
         <View style={styles.sectionHeaderRow}>
-          <Text style={styles.sectionTitle}></Text>
+          <Text style={styles.sectionTitle}>Materi Terakhir</Text>
           <TouchableOpacity onPress={() => navigation.navigate('MainApp', { screen: 'Materi' })}>
             <Text style={styles.linkText}>Lihat semua</Text>
           </TouchableOpacity>
@@ -207,7 +208,7 @@ export default function HomeScreen({ navigation }) {
             if (latestCatatan) {
               navigation.navigate('DetailCatatan', { materiData: latestCatatan });
             } else {
-              navigation.navigate('DetailCatatan');
+              navigation.navigate('ImporMateri');
             }
           }}
           activeOpacity={0.85}
@@ -282,7 +283,7 @@ export default function HomeScreen({ navigation }) {
                 {item.rank}
               </Text>
               <View style={styles.leaderAvatar}>
-                <Text style={styles.leaderAvatarText}>{item.avatar || item.name.charAt(0)}</Text>
+                <UserAvatar avatar={item.avatar || item.name.charAt(0)} size={32} textStyle={styles.leaderAvatarText} />
               </View>
               <Text style={styles.leaderName}>{item.name}</Text>
               <Text style={styles.leaderXP}>{item.xp}</Text>
@@ -354,6 +355,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryLight,
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
   },
   avatarText: {
     color: colors.primary,
@@ -629,6 +631,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryLight,
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
   },
   leaderAvatarText: {
     color: colors.primary,

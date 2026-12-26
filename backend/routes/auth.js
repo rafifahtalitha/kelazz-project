@@ -200,6 +200,23 @@ router.put('/profile', wajibLogin, async (req, res) => {
       passwordHash = await bcrypt.hash(password_baru, 12);
     }
 
+    // 3b. Validasi avatar (emoji atau foto base64/URL)
+    let avatarFinal = '👨‍🎓';
+    if (typeof avatar === 'string' && avatar.trim()) {
+      const avatarTrimmed = avatar.trim();
+      if (/^data:image\//i.test(avatarTrimmed)) {
+        if (!/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(avatarTrimmed)) {
+          return res.status(400).json({ pesan: 'Format foto avatar harus JPEG, PNG, atau WEBP' });
+        }
+        if (avatarTrimmed.length > 2000000) {
+          return res.status(400).json({ pesan: 'Ukuran foto avatar terlalu besar (maksimal ~1.5 MB)' });
+        }
+        avatarFinal = avatarTrimmed;
+      } else {
+        avatarFinal = avatarTrimmed.slice(0, 50);
+      }
+    }
+
     // 4. Update data di database
     await pool.query(
       `UPDATE PENGGUNA 
@@ -213,7 +230,7 @@ router.put('/profile', wajibLogin, async (req, res) => {
         nama_pengguna.trim(),
         emailBersih,
         bio !== undefined ? bio.trim() : 'Mahasiswa Aktif • Semester 3',
-        avatar || '👨‍🎓',
+        avatarFinal,
         passwordHash,
         userId,
       ]

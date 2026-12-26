@@ -1,6 +1,6 @@
-import React, { createContext, useState, useEffect } from 'react';
+import React, { createContext, useState, useEffect, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import apiClient from '../api/client';
+import apiClient, { setUnauthorizedHandler } from '../api/client';
 import { daftarkanPushToken } from '../utils/notificationHelper';
 
 export const AuthContext = createContext();
@@ -111,6 +111,27 @@ export const AuthProvider = ({ children }) => {
   const [completedRoadmapSteps, setCompletedRoadmapSteps] = useState({});
   const [activeDaysMap, setActiveDaysMap] = useState({});
   const [todayStudySeconds, setTodayStudySeconds] = useState(0);
+  const isHandlingUnauthorizedRef = useRef(false);
+
+  const clearExpiredSession = async () => {
+    if (isHandlingUnauthorizedRef.current) return;
+    isHandlingUnauthorizedRef.current = true;
+    try {
+      await AsyncStorage.removeItem(STORAGE_USER_TOKEN);
+      await AsyncStorage.removeItem(STORAGE_USER_DATA);
+      setUserToken(null);
+      setUserData(null);
+    } finally {
+      isHandlingUnauthorizedRef.current = false;
+    }
+  };
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      clearExpiredSession();
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
 
   // Timer Real-Time Belajar / Menggunakan Aplikasi
   useEffect(() => {
@@ -130,7 +151,7 @@ export const AuthProvider = ({ children }) => {
         const next = prev + 1;
         // Simpan setiap 10 detik agar hemat storage
         if (next % 10 === 0) {
-          AsyncStorage.setItem(`${STORAGE_DAILY_STUDY_TIME}_${today}`, String(next)).catch(() => {});
+          AsyncStorage.setItem(`${STORAGE_DAILY_STUDY_TIME}_${today}`, String(next)).catch(() => { });
         }
         return next;
       });
@@ -186,14 +207,30 @@ export const AuthProvider = ({ children }) => {
       }
 
       if (activeToken) {
-        setUserToken(activeToken);
-        if (storedUser) {
-          const userWithStreak = processDailyStreak(storedUser);
-          setUserData(userWithStreak);
-          await AsyncStorage.setItem(STORAGE_USER_DATA, JSON.stringify(userWithStreak)).catch(() => { });
+        let tokenValid = true;
+        try {
+          await apiClient.get('/api/auth/me', {
+            headers: { Authorization: `Bearer ${activeToken}` },
+            timeout: 5000,
+          });
+        } catch (authErr) {
+          if (authErr.response?.status === 401) {
+            tokenValid = false;
+            await AsyncStorage.removeItem(STORAGE_USER_TOKEN);
+            await AsyncStorage.removeItem(STORAGE_USER_DATA);
+          }
         }
-        // Sync kalender streak real-time dari backend
-        fetchStreakCalendar().catch(() => { });
+
+        if (tokenValid) {
+          setUserToken(activeToken);
+          if (storedUser) {
+            const userWithStreak = processDailyStreak(storedUser);
+            setUserData(userWithStreak);
+            await AsyncStorage.setItem(STORAGE_USER_DATA, JSON.stringify(userWithStreak)).catch(() => { });
+          }
+          // Sync kalender streak real-time dari backend
+          fetchStreakCalendar().catch(() => { });
+        }
       }
 
       if (historyRaw) {
@@ -222,9 +259,10 @@ export const AuthProvider = ({ children }) => {
     isLogged();
   }, []);
 
-  // Daftarkan push token ke backend secara otomatis setiap kali login / sesi dipulihkan
+  // Daftarkan push token & muat kalender streak saat login / sesi dipulihkan
   useEffect(() => {
     if (userToken) {
+      fetchStreakCalendar().catch(() => { });
       daftarkanPushToken().catch((err) => {
         console.log('[AuthContext] Push token auto-register skipped/failed:', err?.message);
       });
@@ -370,6 +408,7 @@ export const AuthProvider = ({ children }) => {
         const response = await apiClient.post('/api/kuis/mandiri/selesai', {
           attempt_token: attempt.kuisAttemptToken,
           answers: attempt.answers,
+          answer_durations_ms: attempt.answerDurationsMs,
           materi_judul: newAttempt.materiJudul,
         });
         newAttempt.xpEarned = Number(response.data.xp_earned) || 0;
@@ -416,6 +455,25 @@ export const AuthProvider = ({ children }) => {
         'Gagal memperbarui profil pengguna';
       return { success: false, message };
     }
+  };
+
+  // 4b. Sinkronkan ulang profil (XP & Streak terbaru dari server setelah Live Quiz)
+  const refreshProfile = async () => {
+    try {
+      const response = await apiClient.get('/api/auth/me');
+      if (response.data) {
+        const updated = {
+          ...userData,
+          ...response.data,
+        };
+        setUserData(updated);
+        await AsyncStorage.setItem(STORAGE_USER_DATA, JSON.stringify(updated)).catch(() => { });
+        return updated;
+      }
+    } catch (_) {
+      // abaikan jika offline
+    }
+    return null;
   };
 
   // 5. Selesaikan Tahap Roadmap Pembelajaran (+XP Gamifikasi)
@@ -517,6 +575,7 @@ export const AuthProvider = ({ children }) => {
         quizHistory,
         recordQuizAttempt,
         updateProfile,
+        refreshProfile,
         completeRoadmapStep,
         isRoadmapStepCompleted,
         accuracyStats,

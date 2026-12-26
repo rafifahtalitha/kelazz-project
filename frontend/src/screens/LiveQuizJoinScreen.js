@@ -10,24 +10,56 @@ import {
   Alert,
   Animated,
   Easing,
+  useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { requireOptionalNativeModule } from 'expo';
 import { AuthContext } from '../context/AuthContext';
+import UserAvatar from '../components/UserAvatar';
 import { colors } from '../theme/colors';
 import { mascots } from '../theme/images';
 import apiClient from '../api/client';
 
-export default function LiveQuizJoinScreen({ navigation }) {
-  const { userData } = useContext(AuthContext);
+function getExpoCameraModule() {
+  try {
+    if (!requireOptionalNativeModule('ExpoCamera')) return null;
+    return require('expo-camera');
+  } catch (_) {
+    return null;
+  }
+}
 
-  const [step, setStep] = useState('input'); // 'input' | 'waiting'
-  const [gameCode, setGameCode] = useState('');
-  const [roomId, setRoomId] = useState(null);
+export default function LiveQuizJoinScreen({ route, navigation }) {
+  const { userData } = useContext(AuthContext);
+  const insets = useSafeAreaInsets();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+
+  const acceptedRoom = route?.params?.acceptedRoom;
+  const [step, setStep] = useState(acceptedRoom?.id_ruang_main ? 'waiting' : 'input'); // 'input' | 'waiting'
+  const [gameCode, setGameCode] = useState(
+    acceptedRoom?.kode_game
+      ? String(acceptedRoom.kode_game).toUpperCase()
+      : route?.params?.kode_game
+      ? String(route.params.kode_game).toUpperCase()
+      : ''
+  );
+  const [roomId, setRoomId] = useState(acceptedRoom?.id_ruang_main || null);
   const [roomState, setRoomState] = useState(null);
   const [isJoining, setIsJoining] = useState(false);
   const [roomError, setRoomError] = useState('');
+  const [invitations, setInvitations] = useState([]);
+  const [isLoadingInvites, setIsLoadingInvites] = useState(false);
   const playerName = userData?.nama_pengguna || 'Mahasiswa';
   const hasNavigatedRef = useRef(false);
+  const hasScannedRef = useRef(false);
+
+  useEffect(() => {
+    if (acceptedRoom?.id_ruang_main) {
+      setRoomId(acceptedRoom.id_ruang_main);
+      setGameCode(String(acceptedRoom.kode_game || '').toUpperCase());
+      setStep('waiting');
+    }
+  }, [acceptedRoom?.id_ruang_main, acceptedRoom?.kode_game]);
 
   // Animasi Maskot di Waiting Room
   const bounceValue = useRef(new Animated.Value(1)).current;
@@ -83,8 +115,60 @@ export default function LiveQuizJoinScreen({ navigation }) {
     return () => clearInterval(interval);
   }, [step, roomId, navigation]);
 
-  const handleJoin = async () => {
-    const cleanedCode = gameCode.trim().toUpperCase();
+  useEffect(() => {
+    if (step !== 'input') return undefined;
+
+    let active = true;
+    const fetchInvitations = async (showLoader = false) => {
+      if (showLoader) setIsLoadingInvites(true);
+      try {
+        const res = await apiClient.get('/api/kuis/undangan');
+        if (active) {
+          setInvitations(res.data?.undangan || []);
+        }
+      } catch (_) {
+        // abaikan jika offline
+      } finally {
+        if (active && showLoader) setIsLoadingInvites(false);
+      }
+    };
+
+    fetchInvitations(true);
+    const interval = setInterval(() => fetchInvitations(false), 3000);
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, [step]);
+
+  const handleAcceptInvite = async (invite) => {
+    setIsJoining(true);
+    setRoomError('');
+    try {
+      const response = await apiClient.post(`/api/kuis/undangan/${invite.id_undangan}/terima`);
+      setGameCode(response.data.kode_game);
+      setRoomId(response.data.id_ruang_main);
+      setStep('waiting');
+    } catch (error) {
+      Alert.alert(
+        'Tidak dapat bergabung',
+        error.response?.data?.pesan || 'Undangan sudah kedaluwarsa atau permainan sudah dimulai.'
+      );
+      setInvitations((prev) => prev.filter((item) => item.id_undangan !== invite.id_undangan));
+    } finally {
+      setIsJoining(false);
+    }
+  };
+
+  const handleDeclineInvite = async (invite) => {
+    setInvitations((prev) => prev.filter((item) => item.id_undangan !== invite.id_undangan));
+    try {
+      await apiClient.post(`/api/kuis/undangan/${invite.id_undangan}/tolak`);
+    } catch (_) {}
+  };
+
+  const joinRoomWithCode = async (rawCode) => {
+    const cleanedCode = String(rawCode || '').trim().toUpperCase();
     if (!cleanedCode) {
       Alert.alert('Perhatian', 'Masukkan kode ruang dari host.');
       return;
@@ -108,6 +192,98 @@ export default function LiveQuizJoinScreen({ navigation }) {
       setIsJoining(false);
     }
   };
+
+  const handleJoin = () => joinRoomWithCode(gameCode);
+
+  const handleOpenScanner = async () => {
+    const cameraModule = getExpoCameraModule();
+    if (!cameraModule?.CameraView || !cameraModule?.Camera) {
+      Alert.alert('Kamera Tidak Tersedia', 'Modul kamera tidak didukung pada perangkat ini. Silakan input kode ruang secara manual.');
+      return;
+    }
+
+    try {
+      const permission = await cameraModule.Camera.requestCameraPermissionsAsync();
+      if (!permission?.granted) {
+        Alert.alert('Izin Kamera Diperlukan', 'Aktifkan izin kamera untuk memindai QR Code ruang kuis.');
+        return;
+      }
+      hasScannedRef.current = false;
+      setStep('scanner');
+    } catch (error) {
+      Alert.alert('Gagal Membuka Kamera', error.message || 'Silakan input kode ruang secara manual.');
+    }
+  };
+
+  const handleBarcodeScanned = ({ data }) => {
+    if (hasScannedRef.current) return;
+    hasScannedRef.current = true;
+
+    const rawText = String(data || '').trim().toUpperCase();
+    const match = rawText.match(/KLZ-[A-Z0-9]{3,8}/);
+    const extractedCode = match ? match[0] : rawText;
+
+    setStep('input');
+
+    if (!/^KLZ-[A-Z0-9]{3,8}$/.test(extractedCode)) {
+      Alert.alert('QR Tidak Valid', 'QR Code ini bukan kode ruang Kelazz yang valid.');
+      return;
+    }
+
+    setGameCode(extractedCode);
+    joinRoomWithCode(extractedCode);
+  };
+
+  // ========================================================
+  // STEP 1B: KAMERA SCAN QR CODE LANGSUNG (TANPA MODAL)
+  // ========================================================
+  if (step === 'scanner') {
+    const cameraModule = getExpoCameraModule();
+    const CameraViewComp = cameraModule?.CameraView;
+    return (
+      <View style={styles.scannerContainer}>
+        <View
+          style={[styles.cameraBackdrop, { width: windowWidth, height: windowHeight }]}
+          collapsable={false}
+        >
+          {CameraViewComp ? (
+            <CameraViewComp
+              style={styles.cameraView}
+              facing="back"
+              mode="picture"
+              active={step === 'scanner'}
+              barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+              onBarcodeScanned={handleBarcodeScanned}
+            />
+          ) : null}
+        </View>
+
+        <View style={styles.scannerOverlay} pointerEvents="box-none" collapsable={false}>
+          <View style={[styles.scannerHeader, { paddingTop: Math.max(insets.top + 8, 16) }]}>
+            <Text style={styles.scannerTitle}>Scan QR Code Ruang Kuis</Text>
+            <TouchableOpacity
+              style={styles.scannerCloseBtn}
+              onPress={() => setStep('input')}
+            >
+              <Text style={styles.scannerCloseText}>✕ Tutup</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.scannerCenterWrap} pointerEvents="none">
+            <View style={styles.scannerFrame}>
+              <View style={[styles.scannerCorner, styles.scannerCornerTL]} />
+              <View style={[styles.scannerCorner, styles.scannerCornerTR]} />
+              <View style={[styles.scannerCorner, styles.scannerCornerBL]} />
+              <View style={[styles.scannerCorner, styles.scannerCornerBR]} />
+            </View>
+            <Text style={styles.scannerHint}>
+              Arahkan kamera ke QR Code di layar Host untuk bergabung otomatis
+            </Text>
+          </View>
+        </View>
+      </View>
+    );
+  }
 
   // ========================================================
   // STEP 2: LOBBY TUNGGU HOST MULAI PERMAINAN
@@ -217,6 +393,61 @@ export default function LiveQuizJoinScreen({ navigation }) {
           <TouchableOpacity style={styles.btnJoin} onPress={handleJoin} disabled={isJoining}>
             <Text style={styles.btnJoinText}>{isJoining ? 'Menghubungkan...' : 'Gabung ke Ruang Kuis 🚀'}</Text>
           </TouchableOpacity>
+
+          <TouchableOpacity style={styles.btnScanQr} onPress={handleOpenScanner} disabled={isJoining}>
+            <Text style={styles.btnScanQrText}>📷 Scan QR Code Ruang</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Undangan Kuis Masuk */}
+        <View style={styles.inviteSectionCard}>
+          <Text style={styles.inviteSectionTitle}>📩 Undangan Kuis untuk Kamu</Text>
+          {isLoadingInvites && invitations.length === 0 ? (
+            <Text style={styles.inviteEmptyText}>Memeriksa undangan masuk...</Text>
+          ) : invitations.length === 0 ? (
+            <Text style={styles.inviteEmptyText}>
+              Belum ada undangan kuis saat ini. Minta teman mengundang username "{playerName}" atau masukkan kode ruang di atas.
+            </Text>
+          ) : (
+            invitations.map((inv) => (
+              <View key={inv.id_undangan} style={styles.inviteItemCard}>
+                <View style={styles.inviteItemHeader}>
+                  <UserAvatar
+                    avatar={inv.pengirim_avatar}
+                    fallback="👨‍🎓"
+                    size={32}
+                    textStyle={styles.inviteItemAvatar}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.inviteItemTitle} numberOfLines={1}>
+                      {inv.judul_kuis}
+                    </Text>
+                    <Text style={styles.inviteItemMeta}>
+                      Dari {inv.pengirim_nama} • Kode {inv.kode_game}
+                    </Text>
+                  </View>
+                </View>
+                <View style={styles.inviteItemActions}>
+                  <TouchableOpacity
+                    style={styles.btnDeclineInvite}
+                    onPress={() => handleDeclineInvite(inv)}
+                    disabled={isJoining}
+                  >
+                    <Text style={styles.btnDeclineInviteText}>Tolak</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.btnAcceptInvite}
+                    onPress={() => handleAcceptInvite(inv)}
+                    disabled={isJoining}
+                  >
+                    <Text style={styles.btnAcceptInviteText}>
+                      {isJoining ? 'Memproses...' : 'Gabung Sekarang 🚀'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))
+          )}
         </View>
 
       </ScrollView>
@@ -477,6 +708,195 @@ const styles = StyleSheet.create({
     color: 'white',
     fontSize: 15,
     fontWeight: '700',
+  },
+  inviteSectionCard: {
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 12,
+  },
+  inviteSectionTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: colors.textPrimary,
+  },
+  inviteEmptyText: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    lineHeight: 18,
+  },
+  inviteItemCard: {
+    backgroundColor: colors.background,
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: colors.primaryLight,
+    gap: 10,
+  },
+  inviteItemHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  inviteItemAvatar: {
+    fontSize: 26,
+  },
+  inviteItemTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.textPrimary,
+  },
+  inviteItemMeta: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  inviteItemActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  btnDeclineInvite: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+  },
+  btnDeclineInviteText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textSecondary,
+  },
+  btnAcceptInvite: {
+    flex: 1,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+  },
+  btnAcceptInviteText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: 'white',
+  },
+  btnScanQr: {
+    backgroundColor: colors.primaryLight,
+    borderRadius: 14,
+    height: 46,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.primary,
+  },
+  btnScanQrText: {
+    color: colors.primary,
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  scannerContainer: {
+    flex: 1,
+    backgroundColor: '#000',
+  },
+  cameraBackdrop: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+  },
+  cameraView: {
+    flex: 1,
+  },
+  scannerOverlay: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  scannerHeader: {
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: 'rgba(15, 23, 42, 0.45)',
+  },
+  scannerTitle: {
+    color: 'white',
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  scannerCloseBtn: {
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  scannerCloseText: {
+    color: 'white',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  scannerCenterWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    paddingBottom: 48,
+    gap: 28,
+  },
+  scannerFrame: {
+    width: 230,
+    height: 230,
+    position: 'relative',
+    backgroundColor: 'transparent',
+  },
+  scannerCorner: {
+    position: 'absolute',
+    width: 48,
+    height: 48,
+  },
+  scannerCornerTL: {
+    top: 0,
+    left: 0,
+    borderTopWidth: 4,
+    borderLeftWidth: 4,
+    borderColor: '#4285F4',
+    borderTopLeftRadius: 22,
+  },
+  scannerCornerTR: {
+    top: 0,
+    right: 0,
+    borderTopWidth: 4,
+    borderRightWidth: 4,
+    borderColor: '#FBBC05',
+    borderTopRightRadius: 22,
+  },
+  scannerCornerBL: {
+    bottom: 0,
+    left: 0,
+    borderBottomWidth: 4,
+    borderLeftWidth: 4,
+    borderColor: '#34A853',
+    borderBottomLeftRadius: 22,
+  },
+  scannerCornerBR: {
+    bottom: 0,
+    right: 0,
+    borderBottomWidth: 4,
+    borderRightWidth: 4,
+    borderColor: '#EA4335',
+    borderBottomRightRadius: 22,
+  },
+  scannerHint: {
+    color: 'white',
+    fontSize: 13,
+    fontWeight: '700',
+    textAlign: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
   },
 });
 

@@ -12,8 +12,14 @@ export async function runMigration() {
     }
 
     if (!colNamesP.includes('AVATAR')) {
-      await pool.query("ALTER TABLE PENGGUNA ADD COLUMN AVATAR VARCHAR(50) DEFAULT '👨‍🎓'");
+      await pool.query('ALTER TABLE PENGGUNA ADD COLUMN AVATAR LONGTEXT');
       console.log('✅ Added AVATAR column to PENGGUNA');
+    } else {
+      const avatarCol = colsP.find((c) => c.Field === 'AVATAR');
+      if (avatarCol && !String(avatarCol.Type || '').toLowerCase().includes('longtext')) {
+        await pool.query('ALTER TABLE PENGGUNA MODIFY COLUMN AVATAR LONGTEXT NULL');
+        console.log('✅ Upgraded AVATAR column on PENGGUNA to LONGTEXT');
+      }
     }
 
     // 2. Add IS_FAVORITE to MATERI
@@ -114,6 +120,28 @@ export async function runMigration() {
     // Keep the foreign key; nullable room note references still preserve data integrity.
     await pool.query('ALTER TABLE RUANG_MAIN MODIFY COLUMN ID_CATATAN VARCHAR(36) NULL');
     console.log('✅ Ensured RUANG_MAIN.ID_CATATAN allows NULL');
+
+    // 8. Create UNDANGAN_KUIS table for username-based quiz invitations
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS UNDANGAN_KUIS (
+        ID_UNDANGAN VARCHAR(36) NOT NULL,
+        ID_RUANG_MAIN VARCHAR(36) NOT NULL,
+        ID_PENGIRIM VARCHAR(36) NOT NULL,
+        ID_PENERIMA VARCHAR(36) NOT NULL,
+        KODE_GAME VARCHAR(20) NOT NULL,
+        JUDUL_KUIS VARCHAR(100),
+        STATUS ENUM('PENDING','ACCEPTED','DECLINED') DEFAULT 'PENDING',
+        DIBUAT_PADA TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (ID_UNDANGAN),
+        CONSTRAINT FK_UNDANGAN_RUANG FOREIGN KEY (ID_RUANG_MAIN)
+          REFERENCES RUANG_MAIN (ID_RUANG_MAIN) ON DELETE CASCADE ON UPDATE CASCADE,
+        CONSTRAINT FK_UNDANGAN_PENGIRIM FOREIGN KEY (ID_PENGIRIM)
+          REFERENCES PENGGUNA (ID_PENGGUNA) ON DELETE CASCADE ON UPDATE CASCADE,
+        CONSTRAINT FK_UNDANGAN_PENERIMA FOREIGN KEY (ID_PENERIMA)
+          REFERENCES PENGGUNA (ID_PENGGUNA) ON DELETE CASCADE ON UPDATE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+    console.log('✅ Ensured UNDANGAN_KUIS table');
   } catch (err) {
     console.error('Migration error:', err);
     throw err;

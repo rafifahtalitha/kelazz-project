@@ -2,15 +2,19 @@ import React, { useState, useContext, useEffect, useRef } from 'react';
 import {
   View,
   Text,
+  TextInput,
   TouchableOpacity,
   StyleSheet,
   ScrollView,
   Alert,
   Share,
+  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { MateriContext } from '../context/MateriContext';
 import { AuthContext } from '../context/AuthContext';
+import DynamicQRCode from '../components/DynamicQRCode';
+import UserAvatar from '../components/UserAvatar';
 import { colors } from '../theme/colors';
 import apiClient from '../api/client';
 
@@ -47,6 +51,14 @@ export default function LiveQuizHostScreen({ route, navigation }) {
   const [players, setPlayers] = useState([]);
   const pollingRef = useRef(null);
 
+  // State Undang Teman via Username
+  const [inviteUsername, setInviteUsername] = useState('');
+  const [isInviting, setIsInviting] = useState(false);
+  const [friendsList, setFriendsList] = useState([]);
+  const [invitedUserIds, setInvitedUserIds] = useState({});
+  const [isLoadingFriends, setIsLoadingFriends] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
+
   // Buat ruang jika layar dibuka dari catatan yang sudah memiliki soal.
   useEffect(() => {
     if (incomingMateri?.kuis?.length) buatRuang(incomingMateri);
@@ -58,6 +70,7 @@ export default function LiveQuizHostScreen({ route, navigation }) {
   // Polling daftar peserta setiap 3 detik setelah ruang dibuat
   useEffect(() => {
     if (roomCreated && idRuang) {
+      fetchFriends();
       pollingRef.current = setInterval(() => {
         fetchPeserta();
       }, 3000);
@@ -66,6 +79,58 @@ export default function LiveQuizHostScreen({ route, navigation }) {
       if (pollingRef.current) clearInterval(pollingRef.current);
     };
   }, [roomCreated, idRuang]);
+
+  const fetchFriends = async (query = '') => {
+    setIsLoadingFriends(true);
+    try {
+      const res = await apiClient.get('/api/kuis/teman', {
+        params: query ? { q: query } : undefined,
+      });
+      setFriendsList(res.data?.teman || []);
+    } catch (err) {
+      console.warn('Gagal mengambil daftar teman:', err.message);
+    } finally {
+      setIsLoadingFriends(false);
+    }
+  };
+
+  const handleInviteByUsername = async (targetUsername = inviteUsername) => {
+    const cleaned = String(targetUsername || '').trim().replace(/^@+/, '');
+    if (!cleaned) {
+      Alert.alert('Perhatian', 'Masukkan username teman yang ingin diundang.');
+      return;
+    }
+    if (!idRuang || !roomCode) {
+      Alert.alert('Perhatian', 'Buat ruang kuis terlebih dahulu sebelum mengundang teman.');
+      return;
+    }
+
+    setIsInviting(true);
+    try {
+      const res = await apiClient.post('/api/kuis/ruang/undang', {
+        id_ruang_main: idRuang,
+        kode_game: roomCode,
+        nama_kuis: selectedNote?.judul || selectedTopic || 'Kuis Live',
+        username: cleaned,
+      });
+      const newlyInvited = {};
+      (res.data?.invited || []).forEach((u) => {
+        newlyInvited[u.id_pengguna] = true;
+      });
+      setInvitedUserIds((prev) => ({ ...prev, ...newlyInvited }));
+      if (targetUsername === inviteUsername) {
+        setInviteUsername('');
+      }
+      Alert.alert('Undangan Terkirim ✉️', res.data?.pesan || `Undangan dikirim ke ${cleaned}`);
+    } catch (err) {
+      Alert.alert(
+        'Gagal Mengundang',
+        err.response?.data?.pesan || 'Pastikan username teman benar dan server aktif.'
+      );
+    } finally {
+      setIsInviting(false);
+    }
+  };
 
   const buatRuang = async (note = selectedNote) => {
     if (!Array.isArray(note?.kuis) || note.kuis.length === 0) {
@@ -114,7 +179,21 @@ export default function LiveQuizHostScreen({ route, navigation }) {
     }
   };
 
-  const handleCopyCode = () => {
+  const handleCopyCode = async () => {
+    if (!roomCode) return;
+    try {
+      const Clipboard = require('expo-clipboard');
+      if (typeof Clipboard?.setStringAsync === 'function') {
+        await Clipboard.setStringAsync(roomCode);
+        setCopiedCode(true);
+        setTimeout(() => setCopiedCode(false), 2500);
+        return;
+      }
+    } catch (_) { }
+    handleShareCode();
+  };
+
+  const handleShareCode = () => {
     Share.share({
       title: 'Undangan Live Quiz Kelazz',
       message: `Yuk ikut Live Quiz "${selectedNote?.judul || selectedTopic}" di Kelazz!\nKode ruang: ${roomCode}\nBuka menu Gabung Ruang lalu masukkan kode ini.`,
@@ -219,10 +298,28 @@ export default function LiveQuizHostScreen({ route, navigation }) {
               <Text style={styles.codeLoadingText}>⏳ Membuat ruang kuis...</Text>
             </View>
           ) : roomCode ? (
-            <TouchableOpacity style={styles.codeBadge} onPress={handleCopyCode}>
-              <Text style={styles.codeText}>{roomCode}</Text>
-              <Text style={styles.copyIcon}>📤</Text>
-            </TouchableOpacity>
+            <>
+              <TouchableOpacity style={styles.codeBadge} onPress={handleCopyCode}>
+                <Text style={styles.codeText}>{roomCode}</Text>
+                <Text style={styles.copyIcon}>{copiedCode ? '✅' : '📋'}</Text>
+              </TouchableOpacity>
+
+              <View style={styles.codeActionRow}>
+                <TouchableOpacity style={styles.codeActionBtn} onPress={handleCopyCode}>
+                  <Text style={styles.codeActionBtnText}>
+                    {copiedCode ? '✓ Kode Tersalin' : '📋 Salin Kode'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={[styles.codeActionBtn, styles.codeShareBtn]} onPress={handleShareCode}>
+                  <Text style={styles.codeShareBtnText}>📤 Bagikan</Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.qrWrapper}>
+                <DynamicQRCode value={roomCode} size={156} />
+                <Text style={styles.qrCaption}>QR Dinamis untuk Ruang {roomCode}</Text>
+              </View>
+            </>
           ) : (
             <Text style={styles.codeHint}>Kode akan muncul setelah ruang dibuat.</Text>
           )}
@@ -238,6 +335,86 @@ export default function LiveQuizHostScreen({ route, navigation }) {
             </Text>
           </View>
         </View>
+
+        {/* Undang Teman Berdasarkan Username */}
+        {roomCreated && (
+          <View style={styles.inviteCard}>
+            <Text style={styles.inviteTitle}>Undang Teman via Username 👥</Text>
+            <Text style={styles.inviteSub}>
+              Ketik username teman (bisa pisahkan dengan koma) atau pilih langsung dari daftar pengguna.
+            </Text>
+
+            <View style={styles.inviteInputRow}>
+              <TextInput
+                style={styles.inviteInput}
+                placeholder="Masukkan username teman..."
+                placeholderTextColor={colors.textSecondary}
+                value={inviteUsername}
+                onChangeText={setInviteUsername}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <TouchableOpacity
+                style={[styles.inviteBtn, isInviting && { opacity: 0.6 }]}
+                onPress={() => handleInviteByUsername(inviteUsername)}
+                disabled={isInviting}
+              >
+                {isInviting ? (
+                  <ActivityIndicator size="small" color="white" />
+                ) : (
+                  <Text style={styles.inviteBtnText}>Undang</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+
+            {isLoadingFriends ? (
+              <ActivityIndicator size="small" color={colors.primary} style={{ marginTop: 8 }} />
+            ) : friendsList.length > 0 ? (
+              <View style={styles.friendsListBox}>
+                {friendsList
+                  .filter((f) =>
+                    !inviteUsername.trim() ||
+                    f.NAMA_PENGGUNA.toLowerCase().includes(inviteUsername.trim().toLowerCase())
+                  )
+                  .slice(0, 6)
+                  .map((friend) => {
+                    const alreadyJoined = players.some((p) => p.userId === friend.ID_PENGGUNA);
+                    const alreadyInvited = Boolean(invitedUserIds[friend.ID_PENGGUNA]);
+                    return (
+                      <View key={friend.ID_PENGGUNA} style={styles.friendRow}>
+                        <UserAvatar
+                          avatar={friend.AVATAR}
+                          fallback="👨‍🎓"
+                          size={26}
+                          textStyle={styles.friendAvatar}
+                        />
+                        <Text style={styles.friendName} numberOfLines={1}>
+                          {friend.NAMA_PENGGUNA}
+                        </Text>
+                        <TouchableOpacity
+                          style={[
+                            styles.friendInviteBtn,
+                            (alreadyJoined || alreadyInvited) && styles.friendInviteBtnDone,
+                          ]}
+                          disabled={alreadyJoined || alreadyInvited || isInviting}
+                          onPress={() => handleInviteByUsername(friend.NAMA_PENGGUNA)}
+                        >
+                          <Text
+                            style={[
+                              styles.friendInviteBtnText,
+                              (alreadyJoined || alreadyInvited) && styles.friendInviteBtnTextDone,
+                            ]}
+                          >
+                            {alreadyJoined ? 'Di Ruang ✓' : alreadyInvited ? 'Diundang ✓' : '+ Undang'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })}
+              </View>
+            ) : null}
+          </View>
+        )}
 
         {/* Participants Lobby */}
         <View style={styles.lobbyHeader}>
@@ -274,7 +451,7 @@ export default function LiveQuizHostScreen({ route, navigation }) {
           style={[
             styles.btnStart,
             (isCreatingRoom || (roomCreated && players.length <= 1) || (!roomCreated && !selectedNote?.kuis?.length)) &&
-              styles.btnStartDisabled,
+            styles.btnStartDisabled,
           ]}
           onPress={roomCreated ? handleStartGame : () => buatRuang()}
           disabled={isCreatingRoom || (roomCreated && players.length <= 1) || (!roomCreated && !selectedNote?.kuis?.length)}
@@ -481,5 +658,127 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: colors.textSecondary,
     fontWeight: '600',
+  },
+  inviteCard: {
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 10,
+  },
+  inviteTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.textPrimary,
+  },
+  inviteSub: {
+    fontSize: 12,
+    color: colors.textSecondary,
+    lineHeight: 17,
+  },
+  inviteInputRow: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+  },
+  inviteInput: {
+    flex: 1,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 44,
+    fontSize: 13,
+    color: colors.textPrimary,
+  },
+  inviteBtn: {
+    backgroundColor: colors.primary,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    height: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  inviteBtnText: {
+    color: 'white',
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  friendsListBox: {
+    marginTop: 4,
+    gap: 8,
+  },
+  friendRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 10,
+  },
+  friendAvatar: {
+    fontSize: 18,
+  },
+  friendName: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  friendInviteBtn: {
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  friendInviteBtnDone: {
+    backgroundColor: colors.successLight,
+  },
+  friendInviteBtnText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  friendInviteBtnTextDone: {
+    color: '#065F46',
+  },
+  codeActionRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 6,
+  },
+  codeActionBtn: {
+    backgroundColor: colors.primaryLight,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 10,
+  },
+  codeActionBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  codeShareBtn: {
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  codeShareBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  qrWrapper: {
+    marginTop: 10,
+    alignItems: 'center',
+    gap: 6,
+  },
+  qrCaption: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: colors.textSecondary,
   },
 });
