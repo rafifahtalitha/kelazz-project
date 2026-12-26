@@ -12,8 +12,14 @@ export async function runMigration() {
     }
 
     if (!colNamesP.includes('AVATAR')) {
-      await pool.query("ALTER TABLE PENGGUNA ADD COLUMN AVATAR VARCHAR(50) DEFAULT '👨‍🎓'");
+      await pool.query('ALTER TABLE PENGGUNA ADD COLUMN AVATAR LONGTEXT');
       console.log('✅ Added AVATAR column to PENGGUNA');
+    } else {
+      const avatarCol = colsP.find((c) => c.Field === 'AVATAR');
+      if (avatarCol && !String(avatarCol.Type || '').toLowerCase().includes('longtext')) {
+        await pool.query('ALTER TABLE PENGGUNA MODIFY COLUMN AVATAR LONGTEXT NULL');
+        console.log('✅ Upgraded AVATAR column on PENGGUNA to LONGTEXT');
+      }
     }
 
     // 2. Add IS_FAVORITE to MATERI

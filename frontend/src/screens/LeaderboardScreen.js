@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AuthContext } from '../context/AuthContext';
+import UserAvatar from '../components/UserAvatar';
 import apiClient from '../api/client';
 import { colors } from '../theme/colors';
 
@@ -64,8 +65,8 @@ export default function LeaderboardScreen({ navigation }) {
         period === 'Harian'
           ? 'harian'
           : period === 'Bulanan'
-          ? 'bulanan'
-          : 'sepanjang_waktu';
+            ? 'bulanan'
+            : 'sepanjang_waktu';
 
       try {
         const res = await apiClient.get('/api/kuis/leaderboard', {
@@ -194,7 +195,13 @@ export default function LeaderboardScreen({ navigation }) {
             <View style={styles.podiumContainer}>
               {/* Rank 2 */}
               <View style={styles.podiumCol}>
-                <Text style={styles.podiumAvatar}>{player2 ? (player2.avatar || '🥈') : '🥈'}</Text>
+                <UserAvatar
+                  avatar={player2 ? (player2.avatar || '🥈') : '🥈'}
+                  fallback="🥈"
+                  size={36}
+                  textStyle={styles.podiumAvatar}
+                  imageStyle={{ marginBottom: 4 }}
+                />
                 <Text style={styles.podiumName} numberOfLines={1}>
                   {player2 ? player2.name : '–'}
                 </Text>
@@ -207,7 +214,13 @@ export default function LeaderboardScreen({ navigation }) {
               {/* Rank 1 */}
               <View style={styles.podiumCol}>
                 <Text style={styles.crown}>👑</Text>
-                <Text style={styles.podiumAvatar}>{player1 ? (player1.avatar || '🥇') : '🥇'}</Text>
+                <UserAvatar
+                  avatar={player1 ? (player1.avatar || '🥇') : '🥇'}
+                  fallback="🥇"
+                  size={40}
+                  textStyle={styles.podiumAvatar}
+                  imageStyle={{ marginBottom: 4 }}
+                />
                 <Text style={[styles.podiumName, styles.podiumNameGold]} numberOfLines={1}>
                   {player1 ? player1.name : '–'}
                 </Text>
@@ -219,7 +232,13 @@ export default function LeaderboardScreen({ navigation }) {
 
               {/* Rank 3 */}
               <View style={styles.podiumCol}>
-                <Text style={styles.podiumAvatar}>{player3 ? (player3.avatar || '🥉') : '🥉'}</Text>
+                <UserAvatar
+                  avatar={player3 ? (player3.avatar || '🥉') : '🥉'}
+                  fallback="🥉"
+                  size={36}
+                  textStyle={styles.podiumAvatar}
+                  imageStyle={{ marginBottom: 4 }}
+                />
                 <Text style={styles.podiumName} numberOfLines={1}>
                   {player3 ? player3.name : '–'}
                 </Text>
@@ -241,10 +260,10 @@ export default function LeaderboardScreen({ navigation }) {
                   {userRank === 1
                     ? 'Luar biasa! Kamu memimpin peringkat nomor 1! 🌟'
                     : userRank <= 3
-                    ? 'Keren! Kamu sukses berada di podium 3 besar! 🏆'
-                    : topLeaderboard[userRank - 2]
-                    ? `${Math.max(10, topLeaderboard[userRank - 2].xp - currentUserPeriodXP)} XP lagi untuk menyalip ${topLeaderboard[userRank - 2].name}!`
-                    : 'Terus selesaikan kuis & roadmap untuk naik peringkat!'}
+                      ? 'Keren! Kamu sukses berada di podium 3 besar! 🏆'
+                      : topLeaderboard[userRank - 2]
+                        ? `${Math.max(10, topLeaderboard[userRank - 2].xp - currentUserPeriodXP)} XP lagi untuk menyalip ${topLeaderboard[userRank - 2].name}!`
+                        : 'Terus selesaikan kuis & roadmap untuk naik peringkat!'}
                 </Text>
               </View>
               <View style={styles.userXPBadge}>
@@ -273,7 +292,7 @@ export default function LeaderboardScreen({ navigation }) {
                       {item.rank}
                     </Text>
                     <View style={styles.listAvatar}>
-                      <Text style={{ fontSize: 16 }}>{item.avatar || '👨‍🎓'}</Text>
+                      <UserAvatar avatar={item.avatar} fallback="👨‍🎓" size={34} textStyle={{ fontSize: 16 }} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.listName, item.isUser && styles.listNameUser]}>
@@ -510,6 +529,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9',
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
   },
   listName: {
     fontSize: 13,

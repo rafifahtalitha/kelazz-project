@@ -6,7 +6,11 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+<<<<<<< HEAD
+import { isRunningInExpoGo, requireOptionalNativeModule } from 'expo';
+=======
 import { requireOptionalNativeModule } from 'expo';
+>>>>>>> upstream/main
 
 let _notificationsModule = null;
 let _notificationsLoadFailed = false;
@@ -56,6 +60,12 @@ export async function ensureDefaultChannel() {
  * Mengembalikan token string, atau null jika izin ditolak / API tidak tersedia.
  */
 export async function registerPushToken() {
+<<<<<<< HEAD
+  if (isRunningInExpoGo()) {
+    return null;
+  }
+=======
+>>>>>>> upstream/main
   const Notifications = getNotifications();
   // Guard: semua fungsi yang dibutuhkan harus ada
   if (
@@ -84,7 +94,7 @@ export async function registerPushToken() {
       console.warn('[Notif] Token tidak tersedia (normal di Expo Go)');
       return null;
     }
-    await AsyncStorage.setItem('expoPushToken', token).catch(() => {});
+    await AsyncStorage.setItem('expoPushToken', token).catch(() => { });
     console.log('[Notif] Got token:', token);
 
     // Otomatis kirim token ke backend agar HP ini bisa menerima notifikasi push
@@ -154,7 +164,7 @@ export function pasangNotificationListener(callback) {
   // Guard: cek dulu apakah fungsi listener tersedia
   if (!Notifications || typeof Notifications.addNotificationResponseReceivedListener !== 'function') {
     console.warn('[Notif] addNotificationResponseReceivedListener tidak tersedia (normal di Expo Go)');
-    return () => {}; // kembalikan no-op agar caller tidak crash
+    return () => { }; // kembalikan no-op agar caller tidak crash
   }
   try {
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
@@ -165,10 +175,10 @@ export function pasangNotificationListener(callback) {
     return () => {
       try {
         subscription?.remove?.();
-      } catch (_) {}
+      } catch (_) { }
     };
   } catch (e) {
     console.warn('[Notif] Gagal pasang listener:', e?.message);
-    return () => {};
+    return () => { };
   }
 }

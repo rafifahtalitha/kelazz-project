@@ -10,6 +10,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AuthContext } from '../context/AuthContext';
+<<<<<<< HEAD
+import UserAvatar from '../components/UserAvatar';
+=======
+>>>>>>> upstream/main
 import { colors } from '../theme/colors';
 import { mascots } from '../theme/images';
 import apiClient from '../api/client';
@@ -193,7 +197,7 @@ export default function LiveQuizResultScreen({ route, navigation }) {
                 {idx + 1}
               </Text>
               <View style={styles.rowAvatarBox}>
-                <Text style={{ fontSize: 16 }}>{player.avatar || '👤'}</Text>
+                <UserAvatar avatar={player.avatar} fallback="👤" size={32} textStyle={{ fontSize: 16 }} />
               </View>
               <Text style={[styles.rowName, player.isYou && styles.rowNameYou]}>
                 {player.name} {player.isYou ? '(Kamu)' : ''}
@@ -419,6 +423,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F1F5F9',
     justifyContent: 'center',
     alignItems: 'center',
+    overflow: 'hidden',
   },
   rowName: {
     flex: 1,

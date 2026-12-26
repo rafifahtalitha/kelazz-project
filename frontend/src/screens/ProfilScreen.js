@@ -11,13 +11,13 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import { AuthContext } from '../context/AuthContext';
 import { MateriContext } from '../context/MateriContext';
 import ModalDetailAkurasi from '../components/ModalDetailAkurasi';
 import StreakCalendarWidget from '../components/StreakCalendarWidget';
+import UserAvatar, { AVATAR_PRESET_KEYS, isAvatarImage } from '../components/UserAvatar';
 import { colors } from '../theme/colors';
-
-const AVATAR_OPTIONS = ['👨‍🎓', '👩‍🎓', '👨‍💻', '👩‍💻', '🧑‍💻', '🦊', '⚡', '🚀', '👑', '🎯'];
 
 export default function ProfilScreen({ navigation }) {
   const { userData, logout, updateProfile, levelInfo, accuracyStats, quizHistory, activeDaysMap, fetchStreakCalendar } = useContext(AuthContext);
@@ -83,6 +83,68 @@ export default function ProfilScreen({ navigation }) {
     setEditPasswordLama('');
     setEditPasswordBaru('');
     setModalEditVisible(true);
+  };
+
+  const applyPickedAvatar = (asset) => {
+    if (!asset?.base64) {
+      Alert.alert('Gagal memproses foto', 'Data gambar tidak tersedia. Silakan coba foto lain.');
+      return;
+    }
+    const rawMime = (asset.mimeType || '').toLowerCase();
+    const mimeType = ['image/png', 'image/webp', 'image/jpeg'].includes(rawMime)
+      ? rawMime
+      : asset.uri?.toLowerCase().endsWith('.png')
+        ? 'image/png'
+        : 'image/jpeg';
+    const dataUri = `data:${mimeType};base64,${asset.base64}`;
+    if (dataUri.length > 2000000) {
+      Alert.alert('Foto terlalu besar', 'Pilih foto dengan ukuran lebih kecil atau resolusi lebih rendah.');
+      return;
+    }
+    setEditAvatar(dataUri);
+  };
+
+  const handlePickAvatarPhoto = async () => {
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Izin galeri diperlukan', 'Izinkan akses galeri untuk memilih foto profil.');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.35,
+        base64: true,
+      });
+      if (!result.canceled && result.assets?.[0]) {
+        applyPickedAvatar(result.assets[0]);
+      }
+    } catch (error) {
+      Alert.alert('Gagal memilih foto', error.message || 'Silakan coba lagi.');
+    }
+  };
+
+  const handleTakeAvatarPhoto = async () => {
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert('Izin kamera diperlukan', 'Izinkan akses kamera untuk mengambil foto profil.');
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.35,
+        base64: true,
+      });
+      if (!result.canceled && result.assets?.[0]) {
+        applyPickedAvatar(result.assets[0]);
+      }
+    } catch (error) {
+      Alert.alert('Gagal mengambil foto', error.message || 'Silakan coba lagi.');
+    }
   };
 
   const handleSaveProfile = async () => {
@@ -153,7 +215,7 @@ export default function ProfilScreen({ navigation }) {
         {/* User Card with Edit Button */}
         <View style={styles.profileCard}>
           <View style={styles.avatarBig}>
-            <Text style={styles.avatarBigText}>{avatarUser}</Text>
+            <UserAvatar avatar={avatarUser} size={60} textStyle={styles.avatarBigText} />
           </View>
 
           <View style={styles.profileTextGroup}>
@@ -319,21 +381,58 @@ export default function ProfilScreen({ navigation }) {
                 Perbarui identitas akun, avatar emoji, dan kata sandi kamu.
               </Text>
 
-              {/* Pilih Avatar Emoji */}
-              <Text style={styles.modalLabel}>Pilih Avatar Emoji</Text>
-              <View style={styles.avatarSelectionRow}>
-                {AVATAR_OPTIONS.map((emoji) => (
-                  <TouchableOpacity
-                    key={emoji}
-                    style={[
-                      styles.avatarOptionCircle,
-                      editAvatar === emoji && styles.avatarOptionSelected,
-                    ]}
-                    onPress={() => setEditAvatar(emoji)}
-                  >
-                    <Text style={{ fontSize: 24 }}>{emoji}</Text>
-                  </TouchableOpacity>
-                ))}
+              {/* Pilih Foto Asli atau Avatar Bawaan */}
+              <Text style={styles.modalLabel}>Foto Profil</Text>
+              <View style={styles.avatarSectionCard}>
+                <View style={styles.avatarTopRow}>
+                  <View style={[styles.avatarPreviewCircle, isAvatarImage(editAvatar) && styles.avatarOptionSelected]}>
+                    <UserAvatar avatar={editAvatar} size={68} textStyle={{ fontSize: 32 }} />
+                  </View>
+                  <View style={styles.avatarTopInfo}>
+                    <Text style={styles.avatarStatusText}>
+                      {isAvatarImage(editAvatar) ? 'Foto asli digunakan' : 'Avatar bawaan digunakan'}
+                    </Text>
+                    <View style={styles.avatarPhotoActions}>
+                      <TouchableOpacity
+                        style={styles.avatarPhotoBtn}
+                        onPress={handlePickAvatarPhoto}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={styles.avatarPhotoBtnText}>🖼️ Galeri</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.avatarPhotoBtn}
+                        onPress={handleTakeAvatarPhoto}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={styles.avatarPhotoBtnText}>📷 Kamera</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+
+                <View style={styles.avatarDivider} />
+                <Text style={styles.avatarSubLabel}>Atau pilih avatar bawaan</Text>
+
+                <View style={styles.avatarSelectionGrid}>
+                  {[AVATAR_PRESET_KEYS.slice(0, 3), AVATAR_PRESET_KEYS.slice(3, 6)].map((row, rowIdx) => (
+                    <View key={rowIdx} style={styles.avatarSelectionRow}>
+                      {row.map((presetKey) => (
+                        <TouchableOpacity
+                          key={presetKey}
+                          style={[
+                            styles.avatarOptionCircle,
+                            editAvatar === presetKey && styles.avatarOptionSelected,
+                          ]}
+                          onPress={() => setEditAvatar(presetKey)}
+                          activeOpacity={0.8}
+                        >
+                          <UserAvatar avatar={presetKey} size={56} />
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  ))}
+                </View>
               </View>
 
               {/* Input Nama Pengguna */}
@@ -495,6 +594,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 2,
     borderColor: colors.primary,
+    overflow: 'hidden',
   },
   avatarBigText: {
     fontSize: 24,
@@ -762,21 +862,88 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     backgroundColor: '#F8FAFC',
   },
-  avatarSelectionRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
+  avatarSectionCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: 14,
     marginBottom: 16,
   },
-  avatarOptionCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#F1F5F9',
+  avatarTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  avatarPreviewCircle: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: colors.primaryLight,
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 2,
-    borderColor: 'transparent',
+    borderColor: colors.primary,
+    overflow: 'hidden',
+  },
+  avatarTopInfo: {
+    flex: 1,
+    gap: 8,
+  },
+  avatarStatusText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  avatarPhotoActions: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  avatarPhotoBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarPhotoBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textPrimary,
+  },
+  avatarDivider: {
+    height: 1,
+    backgroundColor: colors.border,
+    marginVertical: 12,
+  },
+  avatarSubLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textSecondary,
+    marginBottom: 10,
+  },
+  avatarSelectionGrid: {
+    gap: 10,
+  },
+  avatarSelectionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'center',
+  },
+  avatarOptionCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: colors.card,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 2,
+    borderColor: colors.border,
+    overflow: 'hidden',
   },
   avatarOptionSelected: {
     borderColor: colors.primary,

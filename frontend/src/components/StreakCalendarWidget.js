@@ -1,10 +1,10 @@
-import React, { useMemo } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { colors } from '../theme/colors';
 
 /**
  * StreakCalendarWidget
- * Menampilkan kalender bulan ini dengan indikator hari aktif (XP earned).
+ * Menampilkan kalender bulanan (bulan ini & bulan-bulan sebelumnya) dengan indikator hari aktif (XP earned).
  * Props:
  *   activeDaysMap: { 'YYYY-MM-DD': { total_xp, total_aktivitas } }
  *   streakHarian: number
@@ -12,9 +12,38 @@ import { colors } from '../theme/colors';
  */
 export default function StreakCalendarWidget({ activeDaysMap = {}, streakHarian = 0, totalXP = 0 }) {
   const today = new Date();
-  const year = today.getFullYear();
-  const month = today.getMonth(); // 0-indexed
-  const todayStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const currentYear = today.getFullYear();
+  const currentMonth = today.getMonth(); // 0-indexed
+  const todayStr = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+  const [selectedPeriod, setSelectedPeriod] = useState({
+    year: currentYear,
+    month: currentMonth,
+  });
+
+  const { year, month } = selectedPeriod;
+  const isCurrentMonth = year === currentYear && month === currentMonth;
+
+  const handlePrevMonth = () => {
+    setSelectedPeriod((prev) => (
+      prev.month === 0
+        ? { year: prev.year - 1, month: 11 }
+        : { year: prev.year, month: prev.month - 1 }
+    ));
+  };
+
+  const handleNextMonth = () => {
+    if (isCurrentMonth) return;
+    setSelectedPeriod((prev) => (
+      prev.month === 11
+        ? { year: prev.year + 1, month: 0 }
+        : { year: prev.year, month: prev.month + 1 }
+    ));
+  };
+
+  const handleResetToCurrentMonth = () => {
+    setSelectedPeriod({ year: currentYear, month: currentMonth });
+  };
 
   // Hitung hari pertama & total hari dalam bulan
   const firstDayOfMonth = new Date(year, month, 1).getDay(); // 0=Sun
@@ -22,8 +51,8 @@ export default function StreakCalendarWidget({ activeDaysMap = {}, streakHarian 
 
   // Nama bulan Indonesia
   const BULAN = [
-    'Januari','Februari','Maret','April','Mei','Juni',
-    'Juli','Agustus','September','Oktober','November','Desember'
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
   ];
   const HARI_SINGKAT = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 
@@ -72,9 +101,37 @@ export default function StreakCalendarWidget({ activeDaysMap = {}, streakHarian 
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.headerRow}>
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={styles.title}>📅 Kalender Streak Belajar</Text>
           <Text style={styles.subtitle}>{BULAN[month]} {year}</Text>
+        </View>
+        <View style={styles.navGroup}>
+          {!isCurrentMonth && (
+            <TouchableOpacity
+              style={styles.todayChip}
+              onPress={handleResetToCurrentMonth}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.todayChipText}>Bulan Ini</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={styles.navBtn}
+            onPress={handlePrevMonth}
+            activeOpacity={0.75}
+            accessibilityLabel="Bulan sebelumnya"
+          >
+            <Text style={styles.navBtnText}>‹</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.navBtn, isCurrentMonth && styles.navBtnDisabled]}
+            onPress={handleNextMonth}
+            disabled={isCurrentMonth}
+            activeOpacity={0.75}
+            accessibilityLabel="Bulan berikutnya"
+          >
+            <Text style={[styles.navBtnText, isCurrentMonth && styles.navBtnTextDisabled]}>›</Text>
+          </TouchableOpacity>
         </View>
       </View>
 
@@ -82,7 +139,13 @@ export default function StreakCalendarWidget({ activeDaysMap = {}, streakHarian 
       <View style={styles.statRow}>
         <View style={[styles.statBox, styles.statBoxLeft]}>
           <Text style={styles.statNum}>📆 {statsMonthly.activeDaysCount}</Text>
+<<<<<<< HEAD
+          <Text style={styles.statLbl}>
+            {isCurrentMonth ? 'Hari Aktif Bulan Ini' : `Hari Aktif ${BULAN[month]} ${year}`}
+          </Text>
+=======
           <Text style={styles.statLbl}>Hari Aktif Bulan Ini</Text>
+>>>>>>> upstream/main
         </View>
       </View>
 
@@ -162,7 +225,48 @@ const styles = StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    gap: 8,
+  },
+  navGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  navBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    backgroundColor: colors.background,
+    borderWidth: 1,
+    borderColor: colors.border,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  navBtnDisabled: {
+    opacity: 0.4,
+  },
+  navBtnText: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.textPrimary,
+    lineHeight: 20,
+  },
+  navBtnTextDisabled: {
+    color: colors.textSecondary,
+  },
+  todayChip: {
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: colors.primaryLight,
+    borderWidth: 1,
+    borderColor: colors.primaryBorder,
+  },
+  todayChipText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.primary,
   },
   title: {
     fontSize: 15,
