@@ -9,7 +9,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import apiClient from '../api/client';
+<<<<<<< HEAD
 import UserAvatar from './UserAvatar';
+=======
+>>>>>>> upstream/main
 import { colors } from '../theme/colors';
 import { tampilkanNotifikasiLokal } from '../utils/notificationHelper';
 
@@ -102,12 +105,16 @@ export default function QuizInviteOverlay({ navigationRef }) {
           onPress={handleAcceptNow}
           disabled={isAccepting}
         >
+<<<<<<< HEAD
           <UserAvatar
             avatar={activeInvite.pengirim_avatar}
             fallback="⚔️"
             size={32}
             textStyle={styles.avatar}
           />
+=======
+          <Text style={styles.avatar}>{activeInvite.pengirim_avatar || '⚔️'}</Text>
+>>>>>>> upstream/main
           <View style={{ flex: 1 }}>
             <Text style={styles.title} numberOfLines={1}>
               Undangan Kuis dari {activeInvite.pengirim_nama}

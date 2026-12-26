@@ -6,7 +6,11 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
+<<<<<<< HEAD
 import { isRunningInExpoGo, requireOptionalNativeModule } from 'expo';
+=======
+import { requireOptionalNativeModule } from 'expo';
+>>>>>>> upstream/main
 
 let _notificationsModule = null;
 let _notificationsLoadFailed = false;
@@ -56,9 +60,12 @@ export async function ensureDefaultChannel() {
  * Mengembalikan token string, atau null jika izin ditolak / API tidak tersedia.
  */
 export async function registerPushToken() {
+<<<<<<< HEAD
   if (isRunningInExpoGo()) {
     return null;
   }
+=======
+>>>>>>> upstream/main
   const Notifications = getNotifications();
   // Guard: semua fungsi yang dibutuhkan harus ada
   if (

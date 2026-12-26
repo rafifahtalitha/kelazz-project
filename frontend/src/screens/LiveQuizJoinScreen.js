@@ -12,7 +12,11 @@ import {
   Easing,
   useWindowDimensions,
 } from 'react-native';
+<<<<<<< HEAD
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+=======
+import { SafeAreaView } from 'react-native-safe-area-context';
+>>>>>>> upstream/main
 import { requireOptionalNativeModule } from 'expo';
 import { AuthContext } from '../context/AuthContext';
 import UserAvatar from '../components/UserAvatar';
@@ -28,12 +32,19 @@ function getExpoCameraModule() {
     return null;
   }
 }
+<<<<<<< HEAD
 
 export default function LiveQuizJoinScreen({ route, navigation }) {
   const { userData } = useContext(AuthContext);
   const insets = useSafeAreaInsets();
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
 
+=======
+
+export default function LiveQuizJoinScreen({ route, navigation }) {
+  const { userData } = useContext(AuthContext);
+
+>>>>>>> upstream/main
   const acceptedRoom = route?.params?.acceptedRoom;
   const [step, setStep] = useState(acceptedRoom?.id_ruang_main ? 'waiting' : 'input'); // 'input' | 'waiting'
   const [gameCode, setGameCode] = useState(
@@ -241,11 +252,26 @@ export default function LiveQuizJoinScreen({ route, navigation }) {
     const cameraModule = getExpoCameraModule();
     const CameraViewComp = cameraModule?.CameraView;
     return (
+<<<<<<< HEAD
       <View style={styles.scannerContainer}>
         <View
           style={[styles.cameraBackdrop, { width: windowWidth, height: windowHeight }]}
           collapsable={false}
         >
+=======
+      <SafeAreaView style={styles.scannerContainer}>
+        <View style={styles.scannerHeader}>
+          <Text style={styles.scannerTitle}>Scan QR Code Ruang Kuis</Text>
+          <TouchableOpacity
+            style={styles.scannerCloseBtn}
+            onPress={() => setStep('input')}
+          >
+            <Text style={styles.scannerCloseText}>✕ Tutup</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.scannerCameraWrap}>
+>>>>>>> upstream/main
           {CameraViewComp ? (
             <CameraViewComp
               style={styles.cameraView}
@@ -256,6 +282,7 @@ export default function LiveQuizJoinScreen({ route, navigation }) {
               onBarcodeScanned={handleBarcodeScanned}
             />
           ) : null}
+<<<<<<< HEAD
         </View>
 
         <View style={styles.scannerOverlay} pointerEvents="box-none" collapsable={false}>
@@ -276,12 +303,20 @@ export default function LiveQuizJoinScreen({ route, navigation }) {
               <View style={[styles.scannerCorner, styles.scannerCornerBL]} />
               <View style={[styles.scannerCorner, styles.scannerCornerBR]} />
             </View>
+=======
+          <View style={styles.scannerOverlay} pointerEvents="none">
+            <View style={styles.scannerFrame} />
+>>>>>>> upstream/main
             <Text style={styles.scannerHint}>
               Arahkan kamera ke QR Code di layar Host untuk bergabung otomatis
             </Text>
           </View>
         </View>
+<<<<<<< HEAD
       </View>
+=======
+      </SafeAreaView>
+>>>>>>> upstream/main
     );
   }
 
@@ -412,12 +447,16 @@ export default function LiveQuizJoinScreen({ route, navigation }) {
             invitations.map((inv) => (
               <View key={inv.id_undangan} style={styles.inviteItemCard}>
                 <View style={styles.inviteItemHeader}>
+<<<<<<< HEAD
                   <UserAvatar
                     avatar={inv.pengirim_avatar}
                     fallback="👨‍🎓"
                     size={32}
                     textStyle={styles.inviteItemAvatar}
                   />
+=======
+                  <Text style={styles.inviteItemAvatar}>{inv.pengirim_avatar || '👨‍🎓'}</Text>
+>>>>>>> upstream/main
                   <View style={{ flex: 1 }}>
                     <Text style={styles.inviteItemTitle} numberOfLines={1}>
                       {inv.judul_kuis}
@@ -801,6 +840,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#000',
   },
+<<<<<<< HEAD
   cameraBackdrop: {
     position: 'absolute',
     top: 0,
@@ -813,13 +853,19 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'transparent',
   },
+=======
+>>>>>>> upstream/main
   scannerHeader: {
     paddingHorizontal: 20,
     paddingVertical: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+<<<<<<< HEAD
     backgroundColor: 'rgba(15, 23, 42, 0.45)',
+=======
+    backgroundColor: '#1E293B',
+>>>>>>> upstream/main
   },
   scannerTitle: {
     color: 'white',
@@ -827,7 +873,11 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   scannerCloseBtn: {
+<<<<<<< HEAD
     backgroundColor: 'rgba(15, 23, 42, 0.65)',
+=======
+    backgroundColor: 'rgba(255,255,255,0.15)',
+>>>>>>> upstream/main
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
@@ -837,6 +887,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+<<<<<<< HEAD
   scannerCenterWrap: {
     flex: 1,
     alignItems: 'center',
@@ -888,12 +939,43 @@ const styles = StyleSheet.create({
     borderColor: '#EA4335',
     borderBottomRightRadius: 22,
   },
+=======
+  scannerCameraWrap: {
+    flex: 1,
+    position: 'relative',
+    backgroundColor: '#000',
+  },
+  cameraView: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+  },
+  scannerOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    gap: 20,
+  },
+  scannerFrame: {
+    width: 240,
+    height: 240,
+    borderRadius: 20,
+    borderWidth: 3,
+    borderColor: '#38BDF8',
+    backgroundColor: 'transparent',
+  },
+>>>>>>> upstream/main
   scannerHint: {
     color: 'white',
     fontSize: 13,
     fontWeight: '700',
     textAlign: 'center',
+<<<<<<< HEAD
     backgroundColor: 'rgba(15, 23, 42, 0.6)',
+=======
+    backgroundColor: 'rgba(15, 23, 42, 0.75)',
+>>>>>>> upstream/main
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,

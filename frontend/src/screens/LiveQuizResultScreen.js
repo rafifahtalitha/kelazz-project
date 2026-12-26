@@ -10,7 +10,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { AuthContext } from '../context/AuthContext';
+<<<<<<< HEAD
 import UserAvatar from '../components/UserAvatar';
+=======
+>>>>>>> upstream/main
 import { colors } from '../theme/colors';
 import { mascots } from '../theme/images';
 import apiClient from '../api/client';

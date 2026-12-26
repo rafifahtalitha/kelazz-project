@@ -139,9 +139,13 @@ export default function StreakCalendarWidget({ activeDaysMap = {}, streakHarian 
       <View style={styles.statRow}>
         <View style={[styles.statBox, styles.statBoxLeft]}>
           <Text style={styles.statNum}>📆 {statsMonthly.activeDaysCount}</Text>
+<<<<<<< HEAD
           <Text style={styles.statLbl}>
             {isCurrentMonth ? 'Hari Aktif Bulan Ini' : `Hari Aktif ${BULAN[month]} ${year}`}
           </Text>
+=======
+          <Text style={styles.statLbl}>Hari Aktif Bulan Ini</Text>
+>>>>>>> upstream/main
         </View>
       </View>
 

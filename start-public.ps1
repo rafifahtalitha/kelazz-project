@@ -20,11 +20,16 @@ if (-not $listening) {
 
 # 2. Jalankan Cloudflare Quick Tunnel (atau fallback localtunnel)
 $tunnelErrLog = Join-Path $env:TEMP 'kelazz-tunnel-err.log'
+<<<<<<< HEAD
 Get-Process -Name 'cloudflared' -ErrorAction SilentlyContinue |
   Where-Object { $_.Path -eq $cloudflaredExe } |
   Stop-Process -Force -ErrorAction SilentlyContinue
 if (Test-Path $tunnelLog) { Remove-Item $tunnelLog -Force -ErrorAction SilentlyContinue }
 if (Test-Path $tunnelErrLog) { Remove-Item $tunnelErrLog -Force -ErrorAction SilentlyContinue }
+=======
+if (Test-Path $tunnelLog) { Remove-Item $tunnelLog -Force }
+if (Test-Path $tunnelErrLog) { Remove-Item $tunnelErrLog -Force }
+>>>>>>> upstream/main
 $tunnelProc = $null
 $tunnelUrl = $null
 
@@ -73,6 +78,7 @@ Set-Content -Path $envFile -Value "EXPO_PUBLIC_API_URL=$tunnelUrl" -Encoding UTF
 Write-Host "Updated $envFile -> EXPO_PUBLIC_API_URL=$tunnelUrl" -ForegroundColor Green
 
 # 3. Jalankan Expo dengan --tunnel agar bisa diakses dari jaringan mana saja
+<<<<<<< HEAD
 Push-Location $frontendDir
 $prevExpoOffline = $env:EXPO_OFFLINE
 try {
@@ -97,6 +103,13 @@ try {
   } else {
     $env:EXPO_OFFLINE = $prevExpoOffline
   }
+=======
+Write-Host '[3/3] Menyalakan Expo Tunnel (npx expo start --tunnel -c)...' -ForegroundColor Yellow
+Push-Location $frontendDir
+try {
+  npx expo start --tunnel -c
+} finally {
+>>>>>>> upstream/main
   Pop-Location
   if ($tunnelProc -and -not $tunnelProc.HasExited) {
     Stop-Process -Id $tunnelProc.Id -Force -ErrorAction SilentlyContinue

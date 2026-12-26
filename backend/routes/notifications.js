@@ -33,9 +33,8 @@ router.post('/token', wajibLogin, async (req, res) => {
   }
 });
 
-// ==========================================
 // 2. TEST NOTIFIKASI KE DIRI SENDIRI (Praktikum)
-// ==========================================
+
 router.post('/test', wajibLogin, async (req, res) => {
   const idPengguna = req.user.sub;
 
@@ -59,9 +58,9 @@ router.post('/test', wajibLogin, async (req, res) => {
   }
 });
 
-// ==========================================
+
 // 3. TRIGGER MANUAL PENGINGAT STREAK (Untuk Demo / Pengujian)
-// ==========================================
+
 router.post('/remind-streak', wajibLogin, async (req, res) => {
   try {
     const today = new Date().toISOString().slice(0, 10);

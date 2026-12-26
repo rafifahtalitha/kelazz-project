@@ -14,7 +14,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MateriContext } from '../context/MateriContext';
 import { AuthContext } from '../context/AuthContext';
 import DynamicQRCode from '../components/DynamicQRCode';
+<<<<<<< HEAD
 import UserAvatar from '../components/UserAvatar';
+=======
+>>>>>>> upstream/main
 import { colors } from '../theme/colors';
 import apiClient from '../api/client';
 
@@ -189,7 +192,11 @@ export default function LiveQuizHostScreen({ route, navigation }) {
         setTimeout(() => setCopiedCode(false), 2500);
         return;
       }
+<<<<<<< HEAD
     } catch (_) { }
+=======
+    } catch (_) {}
+>>>>>>> upstream/main
     handleShareCode();
   };
 
@@ -382,12 +389,16 @@ export default function LiveQuizHostScreen({ route, navigation }) {
                     const alreadyInvited = Boolean(invitedUserIds[friend.ID_PENGGUNA]);
                     return (
                       <View key={friend.ID_PENGGUNA} style={styles.friendRow}>
+<<<<<<< HEAD
                         <UserAvatar
                           avatar={friend.AVATAR}
                           fallback="👨‍🎓"
                           size={26}
                           textStyle={styles.friendAvatar}
                         />
+=======
+                        <Text style={styles.friendAvatar}>{friend.AVATAR || '👨‍🎓'}</Text>
+>>>>>>> upstream/main
                         <Text style={styles.friendName} numberOfLines={1}>
                           {friend.NAMA_PENGGUNA}
                         </Text>
